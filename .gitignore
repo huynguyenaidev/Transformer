@@ -1,6 +1,10 @@
 AGENTS.md
-outputs/
-data/processed/
+outputs/*
+!outputs/*/
+outputs/*/*
+!outputs/*/.gitkeep
+data/processed/*
 __pycache__/
 *.pyc
 .venv/
+!**/.gitkeep
