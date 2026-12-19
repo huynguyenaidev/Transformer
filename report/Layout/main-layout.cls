@@ -1,0 +1,208 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesClass{Layout/main-layout}
+
+\DeclareOption*{\PassOptionsToClass{\CurrentOption}{article}}
+\ProcessOptions\relax
+\LoadClass[10pt,a4paper]{article}
+
+\RequirePackage{iftex}
+\RequirePackage{anyfontsize,amsmath,amssymb}
+\ifPDFTeX
+    % pdfLaTeX (Overleaf mặc định): font tiếng Việt qua vntex + T5
+    \RequirePackage[utf8]{vntex,inputenc}
+    \RequirePackage[T5]{fontenc}
+\else
+    % XeLaTeX / LuaLaTeX / Tectonic: font Unicode qua fontspec
+    \RequirePackage{fontspec}
+\fi
+
+\RequirePackage{geometry,graphicx,indentfirst,setspace}
+\RequirePackage{booktabs}
+\RequirePackage[center]{caption}
+
+\RequirePackage{fancyhdr,hyperref}
+\RequirePackage[super,square,sort]{natbib}
+
+% Change to '[english,vietnamese]' to use Vietnamese labels
+\RequirePackage[english]{babel}
+
+% Custom commands
+\newcommand{\Month}{
+    \ifcase \the\month
+    \or January
+    \or February
+    \or March
+    \or April
+    \or May
+    \or June
+    \or July
+    \or August
+    \or September
+    \or October
+    \or November
+    \or December
+    \fi
+}
+
+\newcommand{\@upperuniname}{Vietnam National University Ho Chi Minh City}
+\newcommand{\@uniname}{Ho Chi Minh City University of Technology}
+
+\newcommand{\@deptname}{Faculty of Computer Science and Engineering}
+\newcommand{\deptname}[1]{\renewcommand{\@deptname}{#1}}
+
+\newcommand{\@coursename}{Course name}
+\newcommand{\coursename}[1]{\renewcommand{\@coursename}{#1}}
+
+\newcommand{\@reporttype}{Assignment Report}
+\newcommand{\reporttype}[1]{\renewcommand{\@reporttype}{#1}}
+
+\renewcommand{\@title}{Report title}
+
+\newcommand{\@advisor}{Advisor}
+\newcommand{\advisor}[1]{\renewcommand{\@advisor}{#1}}
+
+\newcommand{\@stuname}{STUDENT:\ H (xxxxxxx)}
+\newcommand{\stuname}[1]{\renewcommand{\@stuname}{#1}}
+
+\newcommand{\@reportplace}{Ho Chi Minh City}
+\newcommand{\reportplace}[1]{\renewcommand{\@reportplace}{#1}}
+
+\newcommand{\@reporttime}{\Month \the\year}
+\newcommand{\reporttime}[1]{\renewcommand{\@reporttime}{#1}}
+
+% Configurations
+%\graphicspath{{subdir1/}{subdir2/}{subdir3/}...{subdirn/}}
+
+\geometry{
+    paper=a4paper,
+    left=2.5cm,
+    right=2.5cm,
+    vmargin=2cm,
+    includeheadfoot=true,
+    headheight=35pt
+}
+
+\setstretch{1.1}
+\raggedbottom
+\renewcommand{\arraystretch}{1.1}
+
+% Set depth of numbering for sections and table of contents
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{3}
+
+% Set depth of numbering for counters
+\AtBeginDocument{\counterwithin{equation}{section}}
+\AtBeginDocument{\counterwithin{table}{section}}
+\AtBeginDocument{\counterwithin{figure}{section}}
+
+\AtBeginDocument{\renewcommand*\bibname{References}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=red,
+    urlcolor=blue
+}
+
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+
+%\renewcommand{\subsectionmark}[1]{\markright{\thesubsection.\ #1}}
+
+% The drawing units are interpreted as multiples of \unitlength
+% unless a unit is given
+%\setlength{\unitlength}{1pt}
+
+\if@twoside
+    \fancyhead[EL]{
+        \bfseries
+        \begin{tabular}{rl}
+            \begin{picture}(25pt,15pt)
+                \put(0,-8pt){\includegraphics[width=20pt]{Graphics/hcmut.png}}
+            \end{picture}
+            \begin{tabular}{l}
+                \ttfamily\@uniname  \\
+                \ttfamily\@deptname \\
+            \end{tabular}
+        \end{tabular}
+    }
+    \fancyhead[OR]{
+        \bfseries
+        \begin{tabular}{rl}
+            \begin{tabular}{r}
+                \ttfamily\@uniname  \\
+                \ttfamily\@deptname \\
+            \end{tabular}
+            \begin{picture}(25pt,15pt)
+                \put(0,-8pt){\includegraphics[width=20pt]{Graphics/hcmut.png}}
+            \end{picture}
+        \end{tabular}
+    }
+\else
+    \fancyhead[R]{
+        \bfseries
+        \begin{tabular}{rl}
+            \begin{tabular}{r}
+                \ttfamily\@uniname  \\
+                \ttfamily\@deptname \\
+            \end{tabular}
+            \begin{picture}(25pt,15pt)
+                \put(0,-8pt){\includegraphics[width=20pt]{Graphics/hcmut.png}}
+            \end{picture}
+        \end{tabular}
+    }
+\fi
+
+\fancyfoot[C]{\thepage}
+
+% Custom pages and sections
+\newcommand{\coverpage}{
+    \pagestyle{empty}
+
+    \vspace*{-3\baselineskip}
+    \begin{center}
+        \bfseries
+        \MakeUppercase{\@upperuniname}
+
+        \MakeUppercase{\@uniname}
+
+        \MakeUppercase{\@deptname}
+        \vfill
+        \includegraphics[scale=0.4]{Graphics/hcmut.png}
+        \vfill
+        \begin{tabular}{c}
+            \Large\@coursename                               \\
+            {}                                               \\
+            \midrule                                         \\
+            {}                                               \\
+            \Large\@reporttype                               \\
+            {}                                               \\
+            \Huge\parbox[c]{\dimexpr\linewidth-2\tabcolsep\relax}{\centering \@title} \\
+            {}                                               \\
+            \bottomrule
+        \end{tabular}
+        \vfill
+        % \mdseries
+        \begin{tabular}{rll}
+            Advisor(s): \@advisor \\
+            Student(s): \@stuname \\
+        \end{tabular}
+        \vfill
+        \MakeUppercase{\@reportplace, \@reporttime}
+        \mdseries
+    \end{center}
+
+    \cleardoublepage
+    \pagestyle{fancy}
+}
+
+% Ensure section does not trigger new page
+\makeatletter
+\renewcommand\section{\@startsection {section}{1}{\z@}
+  {-3.5ex \@plus -1ex \@minus -.2ex}
+  {2.3ex \@plus.2ex}
+  {\normalfont\Large\bfseries}}
+\makeatother
