@@ -72,22 +72,28 @@ def clean_sentence(text: str, lowercase: bool = True) -> str:
 def clean_parallel_corpus(
     src_sentences: Sequence[str],
     tgt_sentences: Sequence[str],
-    lowercase: bool = True,
+    src_lowercase: bool = True,
+    tgt_lowercase: bool = False,
     min_len: int = 1,
     max_len: int | None = None,
-    tokenizer: Tokenizer | None = None,
+    src_tokenizer: Tokenizer | None = None,
+    tgt_tokenizer: Tokenizer | None = None,
 ) -> tuple[list[str], list[str]]:
     """Làm sạch và lọc các cặp câu song song không hợp lệ.
 
     Args:
         src_sentences: Danh sách câu ngôn ngữ nguồn (source).
         tgt_sentences: Danh sách câu ngôn ngữ đích (target).
-        lowercase: Có chuyển văn bản sang chữ thường hay không.
+        src_lowercase: Có chuyển văn bản nguồn sang chữ thường hay không.
+        tgt_lowercase: Có chuyển văn bản đích sang chữ thường hay không
+            (mặc định ``False`` để giữ quy tắc viết hoa danh từ tiếng Đức).
         min_len: Số token tối thiểu cho mỗi phía của cặp câu (phải ``>= 1``).
         max_len: Số token tối đa cho mỗi phía của cặp câu. Nếu ``None`` thì
             không giới hạn độ dài tối đa.
-        tokenizer: Hàm tách token dùng để đếm độ dài câu. Mặc định dùng
-            ``tokenize_text`` với cùng cờ ``lowercase``.
+        src_tokenizer: Hàm tách token dùng để đếm độ dài câu nguồn. Mặc định
+            dùng ``tokenize_text`` với cờ ``src_lowercase``.
+        tgt_tokenizer: Hàm tách token dùng để đếm độ dài câu đích. Mặc định
+            dùng ``tokenize_text`` với cờ ``tgt_lowercase``.
 
     Returns:
         Bộ ``(cleaned_src, cleaned_tgt)`` gồm hai danh sách câu đã làm sạch và
@@ -107,16 +113,17 @@ def clean_parallel_corpus(
     if max_len is not None and max_len < min_len:
         raise ValueError("max_len phải >= min_len.")
 
-    tokenize_fn: Tokenizer = tokenizer or partial(tokenize_text, lowercase=lowercase)
+    src_tok_fn: Tokenizer = src_tokenizer or partial(tokenize_text, lowercase=src_lowercase)
+    tgt_tok_fn: Tokenizer = tgt_tokenizer or partial(tokenize_text, lowercase=tgt_lowercase)
     cleaned_src: list[str] = []
     cleaned_tgt: list[str] = []
 
     for src, tgt in zip(src_sentences, tgt_sentences, strict=True):
-        src_clean = clean_sentence(src, lowercase=lowercase)
-        tgt_clean = clean_sentence(tgt, lowercase=lowercase)
+        src_clean = clean_sentence(src, lowercase=src_lowercase)
+        tgt_clean = clean_sentence(tgt, lowercase=tgt_lowercase)
 
-        src_len = len(tokenize_fn(src_clean))
-        tgt_len = len(tokenize_fn(tgt_clean))
+        src_len = len(src_tok_fn(src_clean))
+        tgt_len = len(tgt_tok_fn(tgt_clean))
 
         if src_len < min_len or tgt_len < min_len:
             continue
@@ -138,7 +145,8 @@ def prepare_multi30k_data(
     max_src_vocab_size: int | None = None,
     max_tgt_vocab_size: int | None = None,
     max_train_len: int | None = None,
-    lowercase: bool = True,
+    src_lowercase: bool = True,
+    tgt_lowercase: bool = False,
     save_vocabs: bool = True,
     overwrite_vocabs: bool = False,
 ) -> PreparedMulti30kData:
@@ -158,7 +166,9 @@ def prepare_multi30k_data(
         max_src_vocab_size: Kích thước tối đa của source vocabulary.
         max_tgt_vocab_size: Kích thước tối đa của target vocabulary.
         max_train_len: Số token tối đa cho mỗi câu ở tập train (``None`` nếu không lọc).
-        lowercase: Có chuyển văn bản sang chữ thường hay không.
+        src_lowercase: Có chuyển văn bản nguồn sang chữ thường hay không.
+        tgt_lowercase: Có chuyển văn bản đích sang chữ thường hay không
+            (mặc định ``False`` để giữ quy tắc viết hoa danh từ tiếng Đức).
         save_vocabs: Có lưu vocabulary xuống ``processed_dir`` sau khi build hay không.
         overwrite_vocabs: Có ghi đè vocabulary đã lưu trong ``processed_dir`` hay không.
 
@@ -167,7 +177,8 @@ def prepare_multi30k_data(
     """
     raw_path = Path(raw_dir)
     processed_path = Path(processed_dir)
-    tokenizer = partial(tokenize_text, lowercase=lowercase)
+    src_tokenizer = partial(tokenize_text, lowercase=src_lowercase)
+    tgt_tokenizer = partial(tokenize_text, lowercase=tgt_lowercase)
 
     train_src_raw, train_tgt_raw = read_parallel_sentences(
         raw_path / f"train.{src_lang}",
@@ -185,15 +196,17 @@ def prepare_multi30k_data(
     train_src, train_tgt = clean_parallel_corpus(
         train_src_raw,
         train_tgt_raw,
-        lowercase=lowercase,
+        src_lowercase=src_lowercase,
+        tgt_lowercase=tgt_lowercase,
         min_len=1,
         max_len=max_train_len,
-        tokenizer=tokenizer,
+        src_tokenizer=src_tokenizer,
+        tgt_tokenizer=tgt_tokenizer,
     )
-    val_src = [clean_sentence(s, lowercase=lowercase) for s in val_src_raw]
-    val_tgt = [clean_sentence(s, lowercase=lowercase) for s in val_tgt_raw]
-    test_src = [clean_sentence(s, lowercase=lowercase) for s in test_src_raw]
-    test_tgt = [clean_sentence(s, lowercase=lowercase) for s in test_tgt_raw]
+    val_src = [clean_sentence(s, lowercase=src_lowercase) for s in val_src_raw]
+    val_tgt = [clean_sentence(s, lowercase=tgt_lowercase) for s in val_tgt_raw]
+    test_src = [clean_sentence(s, lowercase=src_lowercase) for s in test_src_raw]
+    test_tgt = [clean_sentence(s, lowercase=tgt_lowercase) for s in test_tgt_raw]
 
     src_vocab_path = processed_path / "src_vocab.json"
     tgt_vocab_path = processed_path / "tgt_vocab.json"
@@ -205,8 +218,8 @@ def prepare_multi30k_data(
         src_vocab, tgt_vocab = build_translation_vocabs(
             train_src,
             train_tgt,
-            src_tokenizer=tokenizer,
-            tgt_tokenizer=tokenizer,
+            src_tokenizer=src_tokenizer,
+            tgt_tokenizer=tgt_tokenizer,
             min_freq=min_freq,
             max_src_size=max_src_vocab_size,
             max_tgt_size=max_tgt_vocab_size,

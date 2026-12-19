@@ -21,7 +21,7 @@ Transformer/
 │   ├── data/
 │   │   ├── dataset.py         # PyTorch Dataset & DataLoader
 │   │   ├── vocab.py           # Tokenizer / Vocabulary (nếu làm bài toán NLP)
-│   │   └── preprocessing.py   # Làm sạch, split train/val/test, padding
+│   │   └── preprocessing.py   # Làm sạch
 │   │
 │   ├── models/
 │   │   ├── __init__.py        # Factory function: build_model(config)
@@ -49,6 +49,8 @@ Transformer/
 │       ├── logger.py          # Ghi log CSV / TensorBoard / JSON
 │       └── checkpoint.py      # Lưu & nạp model tốt nhất
 │
+├── notebooks/                 # Jupyter notebooks cho EDA, trực quan hóa & phân tích kết quả
+│   └── eda_multi30k.ipynb     # Khám phá & trực quan hóa dữ liệu Multi30k
 ├── scripts/                   # Entry points để chạy thí nghiệm
 │   ├── train.py               # python scripts/train.py --config configs/transformer.yaml
 │   ├── evaluate.py            # Chạy đánh giá & xuất bảng so sánh
