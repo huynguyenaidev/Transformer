@@ -1,1 +1,72 @@
 # Transformer
+
+So sánh hiệu năng giữa **LSTM thuần**, **LSTM + Attention** và **Transformer** bằng PyTorch, kèm báo cáo phân tích sâu kiến trúc Transformer.
+
+## Cấu trúc dự án
+
+```text
+Transformer/
+├── docs/                      # Paper tham khảo
+├── report/                    # Báo cáo LaTeX
+│   └── Graphics/              # Xuất biểu đồ/attention heatmap trực tiếp vào đây
+├── configs/                   # Cấu hình hyperparameter riêng cho từng model
+│   ├── base.yaml              # seed, batch_size, lr, epochs, data path...
+│   ├── lstm.yaml
+│   ├── lstm_attn.yaml
+│   └── transformer.yaml
+├── data/                      # Dữ liệu (nên thêm vào .gitignore)
+│   ├── raw/
+│   └── processed/
+├── src/
+│   ├── data/
+│   │   ├── dataset.py         # PyTorch Dataset & DataLoader
+│   │   ├── vocab.py           # Tokenizer / Vocabulary (nếu làm bài toán NLP)
+│   │   └── preprocessing.py   # Làm sạch, split train/val/test, padding
+│   │
+│   ├── models/
+│   │   ├── __init__.py        # Factory function: build_model(config)
+│   │   ├── lstm.py            # LSTM thuần (encoder-decoder hoặc classifier/regressor)
+│   │   ├── lstm_attention.py  # LSTM + Bahdanau / Luong Attention
+│   │   └── transformer/       # Tách nhỏ để dễ phân tích & viết ablation trong report
+│   │       ├── __init__.py
+│   │       ├── embeddings.py  # Token Embedding + Positional Encoding (Sinusoidal / Learned)
+│   │       ├── attention.py   # Scaled Dot-Product Attention & Multi-Head Attention
+│   │       ├── layers.py      # FFN, EncoderLayer, DecoderLayer, Masking helpers
+│   │       └── model.py       # Lắp ráp thành class Transformer hoàn chỉnh
+│   │
+│   ├── training/
+│   │   ├── trainer.py         # Vòng lặp train/val dùng chung cho cả 3 model
+│   │   ├── scheduler.py       # Warmup / Noam scheduler (quan trọng với Transformer)
+│   │   └── early_stopping.py
+│   │
+│   ├── evaluation/
+│   │   ├── metrics.py         # BLEU / Accuracy / F1 / RMSE... tùy bài toán
+│   │   ├── evaluator.py       # Evaluate trên tập test + đo tốc độ inference, số tham số
+│   │   └── visualize.py       # Vẽ loss curve, so sánh model, Attention Heatmap
+│   │
+│   └── utils/
+│       ├── seed.py            # Cố định random seed
+│       ├── logger.py          # Ghi log CSV / TensorBoard / JSON
+│       └── checkpoint.py      # Lưu & nạp model tốt nhất
+│
+├── scripts/                   # Entry points để chạy thí nghiệm
+│   ├── train.py               # python scripts/train.py --config configs/transformer.yaml
+│   ├── evaluate.py            # Chạy đánh giá & xuất bảng so sánh
+│   ├── compare.py             # Tổng hợp kết quả 3 model ra CSV + biểu đồ
+│   └── analyze_transformer.py # Ablation study & visualize attention / positional encoding
+│
+├── outputs/                   # (gitignore) Lưu checkpoint, log, predictions theo từng run
+│   ├── lstm/
+│   ├── lstm_attn/
+│   └── transformer/
+│
+├── requirements.txt
+└── README.md
+```
+
+## Ghi chú thiết kế
+
+- **Tách riêng `src/models/transformer/`**: Ánh xạ 1-1 với từng thành phần lý thuyết (*Positional Encoding*, *Scaled Dot-Product Attention*, *Multi-Head Attention*, *Masking*, *FFN*), thuận tiện viết báo cáo và chạy ablation study.
+- **Tùy chọn `return_attention=True`**: Nên hỗ trợ trong `attention.py` và `lstm_attention.py` để trích xuất attention weights vẽ heatmap vào `report/Graphics/`.
+- **Dùng chung `trainer.py` + `configs/*.yaml`**: Đảm bảo so sánh công bằng giữa cả 3 mô hình trên cùng `Dataset`, `DataLoader`, random seed, metric và logging.
+- **Phân tích mở rộng cho báo cáo**: Theo dõi thêm số tham số (`trainable params`), thời gian train/epoch, tốc độ inference, VRAM và hiệu năng theo độ dài chuỗi đầu vào.

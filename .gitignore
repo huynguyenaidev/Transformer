@@ -1,1 +1,6 @@
 AGENTS.md
+outputs/
+data/processed/
+__pycache__/
+*.pyc
+.venv/
