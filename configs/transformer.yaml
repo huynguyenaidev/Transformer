@@ -1,0 +1,65 @@
+# Cấu hình cho mô hình Transformer (Multi30k: EN -> DE)
+# Tham khảo cấu trúc từ repo cũ và tinh chỉnh cho tập dữ liệu Multi30k (~29k cặp câu)
+# trên GPU NVIDIA GeForce RTX 4050 Laptop (6 GB VRAM).
+
+experiment:
+  name: transformer
+  seed: 42
+  output_dir: outputs/transformer
+
+data:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  src_lang: en
+  tgt_lang: de
+  src_lowercase: true
+  tgt_lowercase: false
+  min_freq: 2
+  max_src_vocab_size: null
+  max_tgt_vocab_size: null
+  max_seq_len: 64
+  max_train_len: 62  # Dành 2 vị trí cho <SOS> và <EOS>
+
+dataloader:
+  batch_size: 64
+  num_workers: 0     # Giữ 0 khi RAM hệ thống hạn chế
+  pin_memory: true
+
+model:
+  name: transformer
+  d_model: 256
+  num_heads: 8
+  num_encoder_layers: 3
+  num_decoder_layers: 3
+  d_ff: 1024
+  dropout: 0.15
+  max_seq_len: 64
+  pe_type: sinusoidal  # sinusoidal | learned | none (cho ablation study)
+  pre_norm: true       # true (Pre-Norm, hội tụ ổn định) | false (Post-Norm gốc)
+  activation: relu     # relu | gelu
+  tie_embeddings: false
+
+training:
+  epochs: 30
+  amp: true
+  amp_dtype: bfloat16  # bfloat16 | float16
+  grad_clip: 1.0
+  accum_steps: 2       # Effective batch size = 64 * 2 = 128
+  label_smoothing: 0.1
+  early_stopping_patience: 6
+
+optimizer:
+  name: adam
+  lr: 1.0              # Hệ số scale cho Noam scheduler
+  betas: [0.9, 0.98]
+  eps: 1.0e-9
+  weight_decay: 0.0
+
+scheduler:
+  name: noam
+  warmup_steps: 2000
+
+evaluation:
+  max_decode_len: 64
+  beam_size: 4
+  save_attention: true
