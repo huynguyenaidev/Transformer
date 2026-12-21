@@ -210,9 +210,13 @@ def create_translation_dataloader(
     shuffle: bool = False,
     pad_idx: int = 0,
     num_workers: int = 0,
-    pin_memory: bool = False,
+    pin_memory: bool | None = None,
+    persistent_workers: bool | None = None,
 ) -> DataLoader[tuple[Tensor, Tensor]]:
     """Khởi tạo DataLoader dùng chung cho cả 3 mô hình seq2seq.
+
+    Tự động bật ``pin_memory`` khi có CUDA (nếu ``pin_memory=None``) và tự động
+    tắt khi chạy trên CPU để tránh warning không cần thiết.
 
     Args:
         dataset: Thực thể ``TranslationDataset`` đầu vào.
@@ -221,17 +225,30 @@ def create_translation_dataloader(
         pad_idx: Index của special token ``<PAD>`` dùng trong ``collate_fn``.
         num_workers: Số tiến trình con nạp dữ liệu song song.
         pin_memory: Có ghim bộ nhớ để tăng tốc copy sang GPU hay không.
+            Nếu ``None``, tự động bật khi ``torch.cuda.is_available()``; nếu ``True``
+            nhưng không có CUDA sẽ tự động chuyển về ``False``.
+        persistent_workers: Có giữ các worker sống xuyên suốt các epoch hay không.
+            Chỉ áp dụng khi ``num_workers > 0`` (mặc định ``True`` khi ``num_workers > 0``).
 
     Returns:
         ``DataLoader`` sinh ra các batch ``(src_batch, tgt_batch)`` có shape
         lần lượt là ``(batch_size, max_src_len)`` và ``(batch_size, max_tgt_len)``.
     """
+    cuda_available = torch.cuda.is_available()
+    effective_pin_memory = cuda_available if pin_memory is None else (pin_memory and cuda_available)
+    effective_persistent = (
+        (num_workers > 0)
+        if persistent_workers is None
+        else (persistent_workers and num_workers > 0)
+    )
+
     collate_fn = partial(collate_translation_batch, pad_idx=pad_idx)
     return DataLoader(
         dataset,
         batch_size=batch_size,
         shuffle=shuffle,
         num_workers=num_workers,
-        pin_memory=pin_memory,
+        pin_memory=effective_pin_memory,
+        persistent_workers=effective_persistent,
         collate_fn=collate_fn,
     )
