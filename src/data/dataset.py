@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
@@ -11,20 +11,9 @@ from torch import Tensor
 from torch.nn.utils.rnn import pad_sequence
 from torch.utils.data import DataLoader, Dataset
 
-Tokenizer = Callable[[str], list[str]]
+from src.data.vocab import Tokenizer, tokenize_text
+
 VocabLike = Mapping[str, int]
-
-
-def _default_tokenize(text: str) -> list[str]:
-    """Tách câu thành danh sách token cơ bản theo khoảng trắng.
-
-    Args:
-        text: Câu văn bản đầu vào.
-
-    Returns:
-        Danh sách token đã được chuyển sang chữ thường (lowercase).
-    """
-    return text.strip().lower().split()
 
 
 def read_parallel_sentences(
@@ -92,8 +81,8 @@ class TranslationDataset(Dataset[tuple[Tensor, Tensor]]):
             tgt_sentences: Danh sách câu ngôn ngữ đích (target).
             src_vocab: Từ điển ánh xạ token sang index cho ngôn ngữ nguồn.
             tgt_vocab: Từ điển ánh xạ token sang index cho ngôn ngữ đích.
-            src_tokenizer: Hàm tokenize cho source. Mặc định dùng whitespace tokenizer.
-            tgt_tokenizer: Hàm tokenize cho target. Mặc định dùng whitespace tokenizer.
+            src_tokenizer: Hàm tokenize cho source. Mặc định dùng ``tokenize_text``.
+            tgt_tokenizer: Hàm tokenize cho target. Mặc định dùng ``tokenize_text``.
             sos_idx: Index của special token ``<SOS>``.
             eos_idx: Index của special token ``<EOS>``.
             unk_idx: Index của special token ``<UNK>``.
@@ -116,8 +105,8 @@ class TranslationDataset(Dataset[tuple[Tensor, Tensor]]):
         self.tgt_sentences = tgt_sentences
         self.src_vocab = src_vocab
         self.tgt_vocab = tgt_vocab
-        self.src_tokenizer: Tokenizer = src_tokenizer or _default_tokenize
-        self.tgt_tokenizer: Tokenizer = tgt_tokenizer or _default_tokenize
+        self.src_tokenizer: Tokenizer = src_tokenizer or tokenize_text
+        self.tgt_tokenizer: Tokenizer = tgt_tokenizer or tokenize_text
         self.sos_idx = sos_idx
         self.eos_idx = eos_idx
         self.unk_idx = unk_idx

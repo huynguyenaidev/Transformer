@@ -306,30 +306,35 @@ class Evaluator:
         for src, tgt in dataloader:
             src = src.to(self.device, non_blocking=True)
 
-            if beam_size <= 1:
-                pred_ids = greedy_decode(
-                    self.model,
-                    src,
-                    sos_idx=self.sos_idx,
-                    eos_idx=self.eos_idx,
-                    pad_idx=self.pad_idx,
-                    max_len=max_decode_len,
-                )
-                pred_rows = pred_ids.cpu().tolist()
-            else:
-                pred_rows = []
-                for i in range(src.shape[0]):
-                    row = beam_search_decode_single(
+            with torch.autocast(
+                device_type=self.device.type,
+                dtype=self.amp_dtype,
+                enabled=self.use_amp,
+            ):
+                if beam_size <= 1:
+                    pred_ids = greedy_decode(
                         self.model,
-                        src[i : i + 1],
+                        src,
                         sos_idx=self.sos_idx,
                         eos_idx=self.eos_idx,
                         pad_idx=self.pad_idx,
                         max_len=max_decode_len,
-                        beam_size=beam_size,
-                        length_penalty=length_penalty,
                     )
-                    pred_rows.append(row.squeeze(0).cpu().tolist())
+                    pred_rows = pred_ids.cpu().tolist()
+                else:
+                    pred_rows = []
+                    for i in range(src.shape[0]):
+                        row = beam_search_decode_single(
+                            self.model,
+                            src[i : i + 1],
+                            sos_idx=self.sos_idx,
+                            eos_idx=self.eos_idx,
+                            pad_idx=self.pad_idx,
+                            max_len=max_decode_len,
+                            beam_size=beam_size,
+                            length_penalty=length_penalty,
+                        )
+                        pred_rows.append(row.squeeze(0).cpu().tolist())
 
             src_rows = src.cpu().tolist()
             tgt_rows = tgt.tolist()
@@ -398,22 +403,27 @@ class Evaluator:
         src_ids = [self.src_vocab.sos_idx] + self.src_vocab.encode(tokens) + [self.src_vocab.eos_idx]
         src_tensor = torch.tensor([src_ids], dtype=torch.long, device=self.device)
 
-        pred_ids = greedy_decode(
-            self.model,
-            src_tensor,
-            sos_idx=self.sos_idx,
-            eos_idx=self.eos_idx,
-            pad_idx=self.pad_idx,
-            max_len=max_decode_len,
-        )
+        with torch.autocast(
+            device_type=self.device.type,
+            dtype=self.amp_dtype,
+            enabled=self.use_amp,
+        ):
+            pred_ids = greedy_decode(
+                self.model,
+                src_tensor,
+                sos_idx=self.sos_idx,
+                eos_idx=self.eos_idx,
+                pad_idx=self.pad_idx,
+                max_len=max_decode_len,
+            )
 
-        attention: Any = None
-        if pred_ids.shape[1] > 1:
-            tgt_in = pred_ids[:, :-1]
-            try:
-                _, attention = self.model(src_tensor, tgt_in, return_attention=True)
-            except TypeError:
-                attention = None
+            attention: Any = None
+            if pred_ids.shape[1] > 1:
+                tgt_in = pred_ids[:, :-1]
+                try:
+                    _, attention = self.model(src_tensor, tgt_in, return_attention=True)
+                except TypeError:
+                    attention = None
 
         src_tok_full = self.src_vocab.decode(src_ids, skip_special=False, stop_at_eos=False)
         pred_tok_full = self.tgt_vocab.decode(
