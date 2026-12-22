@@ -46,6 +46,9 @@ class NoamScheduler:
         self.factor = factor
         self._step = 0
         self._last_lr = 0.0
+        # Đặt lr ban đầu về 0.0 để tránh vô tình step với lr=1.0 từ config
+        for group in self.optimizer.param_groups:
+            group["lr"] = 0.0
 
     def _compute_lr(self, step: int) -> float:
         """Tính giá trị learning rate tại một bước cụ thể.

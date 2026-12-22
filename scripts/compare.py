@@ -28,7 +28,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--configs",
         nargs="+",
-        default=["configs/lstm.yaml", "configs/lstm_attn.yaml"],
+        default=[
+            "configs/lstm.yaml",
+            "configs/lstm_attn.yaml",
+            "configs/transformer.yaml",
+        ],
         help="Danh sách file config của các mô hình cần so sánh.",
     )
     parser.add_argument(
@@ -48,6 +52,17 @@ def parse_args() -> argparse.Namespace:
 
 
 def _read_json(path: Path) -> Any:
+    """Đọc nội dung file JSON và báo lỗi rõ ràng nếu thiếu file.
+
+    Args:
+        path: Đường dẫn file JSON cần đọc.
+
+    Returns:
+        Dữ liệu đã parse từ file JSON.
+
+    Raises:
+        FileNotFoundError: Nếu file không tồn tại.
+    """
     if not path.is_file():
         raise FileNotFoundError(
             f"Thiếu file kết quả '{path}'. Hãy chạy train.py và evaluate.py trước."
@@ -91,7 +106,7 @@ def main() -> None:
                 "best_val_loss": train_summary.get("best_val_loss"),
                 "avg_epoch_time_s": train_summary.get("avg_epoch_time_s"),
                 "peak_vram_mb": train_summary.get("peak_vram_mb"),
-                "test_loss": eval_res.get("loss"),
+                f"{args.split}_loss": eval_res.get("loss"),
                 "perplexity": eval_res.get("perplexity"),
                 "token_accuracy": eval_res.get("token_accuracy"),
                 "BLEU-1": eval_res.get("BLEU-1"),
@@ -110,28 +125,31 @@ def main() -> None:
         writer.writeheader()
         writer.writerows(csv_rows)
 
+    title_models = " vs ".join(summaries.keys())
     loss_fig = plot_loss_curves(
         histories,
-        save_path=graphics_dir / "lstm_loss_curves.png",
-        title="Train & Validation Loss (LSTM vs LSTM + Attention)",
+        save_path=graphics_dir / "loss_curves.png",
+        title=f"Train & Validation Loss ({title_models})",
     )
     comp_fig = plot_model_comparison(
         summaries,
-        save_path=graphics_dir / "lstm_model_comparison.png",
+        save_path=graphics_dir / "model_comparison.png",
     )
     if length_results:
         len_fig = plot_bleu_by_length(
             length_results,
-            save_path=graphics_dir / "lstm_bleu_by_length.png",
+            save_path=graphics_dir / "bleu_by_length.png",
         )
     else:
         len_fig = None
 
     print(f"=== Bảng so sánh ({args.split}) ===")
     for row in csv_rows:
+        params = row["trainable_params"]
+        params_str = f"{params:,}" if isinstance(params, int) else str(params)
         print(
             f"- {row['model']:12s} | BLEU-4={row['BLEU-4']} | PPL={row['perplexity']} | "
-            f"Params={row['trainable_params']:,} | EpochTime={row['avg_epoch_time_s']}s | "
+            f"Params={params_str} | EpochTime={row['avg_epoch_time_s']}s | "
             f"Speed={row['sentences_per_sec']} sents/s"
         )
     print(f"\nĐã xuất CSV: {csv_path}")

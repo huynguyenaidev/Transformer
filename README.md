@@ -66,6 +66,63 @@ Transformer/
 └── README.md
 ```
 
+## Hướng dẫn chạy
+
+### 1. Cài đặt thư viện
+
+```bash
+pip install -r requirements.txt
+```
+
+### 2. Huấn luyện 3 mô hình
+
+```bash
+# LSTM thuần
+python scripts/train.py --config configs/lstm.yaml
+
+# LSTM + Attention
+python scripts/train.py --config configs/lstm_attn.yaml
+
+# Transformer
+python scripts/train.py --config configs/transformer.yaml
+```
+
+Tùy chọn hữu ích khi huấn luyện:
+
+```bash
+# Tiếp tục train từ checkpoint gần nhất (ví dụ bị gián đoạn)
+python scripts/train.py --config configs/transformer.yaml --resume outputs/transformer/last.pt
+
+# Chỉ định thiết bị hoặc bật TensorBoard / build lại vocab
+python scripts/train.py --config configs/transformer.yaml --device cuda --use-tensorboard --overwrite-vocabs
+```
+
+### 3. Đánh giá trên tập test
+
+```bash
+# LSTM thuần
+python scripts/evaluate.py --config configs/lstm.yaml --split test
+
+# LSTM + Attention
+python scripts/evaluate.py --config configs/lstm_attn.yaml --split test
+
+# Transformer
+python scripts/evaluate.py --config configs/transformer.yaml --split test
+```
+
+Có thể ghi đè chiến lược giải mã bằng `--beam-size` (ví dụ `--beam-size 1` cho Greedy Search nhanh hơn, mặc định đọc từ config `beam_size: 4`).
+
+### 4. Tổng hợp & vẽ biểu đồ so sánh 3 mô hình
+
+```bash
+python scripts/compare.py --split test
+```
+
+Kết quả được xuất ra `outputs/comparison_test.csv` và 3 biểu đồ trong `report/Graphics/`:
+- `loss_curves.png`
+- `model_comparison.png`
+- `bleu_by_length.png`
+
 ## Ghi chú thiết kế
 
 - **Tách riêng `src/models/transformer/`**: Ánh xạ 1-1 với từng thành phần lý thuyết (*Positional Encoding*, *Scaled Dot-Product Attention*, *Multi-Head Attention*, *Masking*, *FFN*), thuận tiện viết báo cáo và chạy ablation study.
