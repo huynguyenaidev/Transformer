@@ -8,11 +8,15 @@ Ví dụ:
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
 from typing import Any
+
+# Tắt cảnh báo mặc định FP fusion của Triton 3.9 (phải đặt trước khi import torch)
+os.environ.setdefault("TRITON_DEFAULT_FP_FUSION", "1")
 
 import torch
 import torch.nn as nn

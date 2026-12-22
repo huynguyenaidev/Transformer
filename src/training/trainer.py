@@ -136,7 +136,11 @@ class Trainer:
         return loss
 
     def _optimizer_step(self) -> None:
-        """Thực hiện unscale, gradient clipping, optimizer step và scheduler step."""
+        """Thực hiện cập nhật scheduler (nếu per-batch), unscale, clip và optimizer step."""
+        # Cập nhật lr trước khi step để tránh optimizer dùng lr khởi tạo (ví dụ: 1.0 với Noam)
+        if self.scheduler is not None and self.step_scheduler_per_batch:
+            self.scheduler.step()
+
         if self.grad_clip > 0:
             self.scaler.unscale_(self.optimizer)
             torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.grad_clip)
@@ -144,9 +148,6 @@ class Trainer:
         self.scaler.step(self.optimizer)
         self.scaler.update()
         self.optimizer.zero_grad(set_to_none=True)
-
-        if self.scheduler is not None and self.step_scheduler_per_batch:
-            self.scheduler.step()
 
     def train_epoch(self, train_loader: DataLoader[tuple[Tensor, Tensor]]) -> float:
         """Huấn luyện mô hình qua một epoch trên tập train.
