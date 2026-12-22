@@ -1,0 +1,65 @@
+# Cấu hình cho mô hình LSTM + Attention (Multi30k: EN -> DE)
+# Hỗ trợ cả Luong Attention (dot/general/concat) và Bahdanau Attention
+
+experiment:
+  name: lstm_attn
+  seed: 42
+  output_dir: outputs/lstm_attn
+
+data:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  src_lang: en
+  tgt_lang: de
+  src_lowercase: true
+  tgt_lowercase: false
+  min_freq: 2
+  max_src_vocab_size: null
+  max_tgt_vocab_size: null
+  max_seq_len: 64
+  max_train_len: 62  # Dành 2 vị trí cho <SOS> và <EOS>
+
+dataloader:
+  batch_size: 64
+  num_workers: 0
+  pin_memory: true
+
+model:
+  name: lstm_attn
+  embed_dim: 256
+  enc_hidden_dim: 256
+  dec_hidden_dim: 256
+  num_layers: 2
+  dropout: 0.3
+  bidirectional: true
+  attention_type: luong   # luong | bahdanau
+  luong_method: general   # dot | general | concat (khi attention_type=luong)
+  attn_dim: 256           # Dùng cho concat hoặc bahdanau
+  tie_embeddings: false
+
+training:
+  epochs: 30
+  amp: true
+  amp_dtype: bfloat16  # bfloat16 | float16
+  grad_clip: 1.0
+  accum_steps: 2       # Effective batch size = 64 * 2 = 128
+  label_smoothing: 0.1
+  early_stopping_patience: 6
+
+optimizer:
+  name: adam
+  lr: 1.0e-3
+  betas: [0.9, 0.999]
+  eps: 1.0e-8
+  weight_decay: 0.0
+
+scheduler:
+  name: plateau
+  mode: min
+  factor: 0.5
+  patience: 2
+
+evaluation:
+  max_decode_len: 64
+  beam_size: 4
+  save_attention: true
