@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import time
 from pathlib import Path
 from typing import Any
@@ -12,8 +11,9 @@ import torch.nn as nn
 from torch import Tensor
 from torch.utils.data import DataLoader
 
+from src.evaluation.metrics import compute_perplexity
 from src.training.early_stopping import EarlyStopping
-from src.utils.checkpoint import save_checkpoint
+from src.utils.checkpoint import load_checkpoint, save_checkpoint
 from src.utils.logger import ExperimentLogger
 
 
@@ -98,18 +98,30 @@ class Trainer:
             ignore_index=pad_idx,
             label_smoothing=label_smoothing,
         )
+        # Dùng label_smoothing=0.0 khi validate để khớp với Evaluator.evaluate_loss_and_acc
+        self.val_criterion = nn.CrossEntropyLoss(
+            ignore_index=pad_idx,
+            label_smoothing=0.0,
+        )
 
-    def _compute_loss(self, src: Tensor, tgt: Tensor) -> Tensor:
+    def _compute_loss(
+        self,
+        src: Tensor,
+        tgt: Tensor,
+        criterion: nn.Module | None = None,
+    ) -> Tensor:
         """Tính Cross-Entropy loss cho một batch cặp câu song song.
 
         Args:
             src: Tensor chỉ số token nguồn, shape ``(batch_size, src_len)``.
             tgt: Tensor chỉ số token đích (gồm ``<SOS>`` và ``<EOS>``),
                 shape ``(batch_size, tgt_len)``.
+            criterion: Hàm loss tùy chọn. Mặc định dùng ``self.criterion``.
 
         Returns:
             Scalar loss tensor.
         """
+        loss_fn = criterion if criterion is not None else self.criterion
         tgt_in = tgt[:, :-1]
         tgt_out = tgt[:, 1:]
 
@@ -120,7 +132,7 @@ class Trainer:
         ):
             logits: Tensor = self.model(src, tgt_in)
             vocab_size = logits.shape[-1]
-            loss = self.criterion(logits.reshape(-1, vocab_size), tgt_out.reshape(-1))
+            loss = loss_fn(logits.reshape(-1, vocab_size), tgt_out.reshape(-1))
         return loss
 
     def _optimizer_step(self) -> None:
@@ -193,22 +205,10 @@ class Trainer:
         for src, tgt in val_loader:
             src = src.to(self.device, non_blocking=True)
             tgt = tgt.to(self.device, non_blocking=True)
-            loss = self._compute_loss(src, tgt)
+            loss = self._compute_loss(src, tgt, criterion=self.val_criterion)
             total_loss += float(loss.item())
 
         return total_loss / num_batches
-
-    @staticmethod
-    def _perplexity(loss: float) -> float:
-        """Tính perplexity từ giá trị cross-entropy loss (chặn tràn số).
-
-        Args:
-            loss: Giá trị cross-entropy loss.
-
-        Returns:
-            Giá trị perplexity tương ứng.
-        """
-        return math.exp(min(loss, 20.0))
 
     def _current_lr(self) -> float:
         """Lấy learning rate hiện tại của param group đầu tiên.
@@ -224,6 +224,7 @@ class Trainer:
         val_loader: DataLoader[tuple[Tensor, Tensor]],
         epochs: int,
         verbose: bool = True,
+        resume_from: str | Path | None = None,
     ) -> dict[str, Any]:
         """Chạy toàn bộ quá trình huấn luyện qua ``epochs`` epochs.
 
@@ -232,6 +233,8 @@ class Trainer:
             val_loader: DataLoader cho tập validation.
             epochs: Số lượng epoch tối đa.
             verbose: Có in log tiến độ sau mỗi epoch ra terminal hay không.
+            resume_from: Đường dẫn checkpoint (ví dụ: ``last.pt``) để tiếp tục
+                huấn luyện. Nếu ``None`` sẽ huấn luyện từ đầu.
 
         Returns:
             Dictionary tổng hợp kết quả (``best_epoch``, ``best_val_loss``,
@@ -243,10 +246,35 @@ class Trainer:
         trainable_params = sum(p.numel() for p in self.model.parameters() if p.requires_grad)
         best_val_loss = float("inf")
         best_epoch = 0
+        start_epoch = 1
         epochs_trained = 0
+
+        if resume_from is not None:
+            payload = load_checkpoint(
+                resume_from,
+                self.model,
+                optimizer=self.optimizer,
+                scheduler=self.scheduler,
+                map_location=self.device,
+            )
+            start_epoch = int(payload.get("epoch", 0)) + 1
+            epochs_trained = start_epoch - 1
+            if payload.get("best_metric") is not None:
+                best_val_loss = float(payload["best_metric"])
+            extra = payload.get("extra") or {}
+            if "best_epoch" in extra:
+                best_epoch = int(extra["best_epoch"])
+            if self.early_stopping is not None and "early_stopping_state" in extra:
+                self.early_stopping.load_state_dict(extra["early_stopping_state"])
+            if verbose:
+                print(
+                    f"Tiếp tục huấn luyện từ checkpoint '{resume_from}' "
+                    f"(epoch tiếp theo={start_epoch}, best_val_loss={best_val_loss:.4f})."
+                )
+
         start_time = time.perf_counter()
 
-        for epoch in range(1, epochs + 1):
+        for epoch in range(start_epoch, epochs + 1):
             ep_start = time.perf_counter()
             train_loss = self.train_epoch(train_loader)
             val_loss = self.validate(val_loader)
@@ -263,6 +291,18 @@ class Trainer:
             if is_best:
                 best_val_loss = val_loss
                 best_epoch = epoch
+
+            should_stop = (
+                self.early_stopping.step(val_loss)
+                if self.early_stopping is not None
+                else False
+            )
+
+            ckpt_extra: dict[str, Any] = {"best_epoch": best_epoch}
+            if self.early_stopping is not None:
+                ckpt_extra["early_stopping_state"] = self.early_stopping.state_dict()
+
+            if is_best:
                 save_checkpoint(
                     self.best_ckpt_path,
                     self.model,
@@ -270,6 +310,7 @@ class Trainer:
                     scheduler=self.scheduler,
                     epoch=epoch,
                     best_metric=best_val_loss,
+                    extra=ckpt_extra,
                 )
 
             save_checkpoint(
@@ -279,6 +320,7 @@ class Trainer:
                 scheduler=self.scheduler,
                 epoch=epoch,
                 best_metric=best_val_loss,
+                extra=ckpt_extra,
             )
 
             lr = self._current_lr()
@@ -286,8 +328,8 @@ class Trainer:
                 "epoch": epoch,
                 "train_loss": round(train_loss, 6),
                 "val_loss": round(val_loss, 6),
-                "train_ppl": round(self._perplexity(train_loss), 4),
-                "val_ppl": round(self._perplexity(val_loss), 4),
+                "train_ppl": round(compute_perplexity(train_loss), 4),
+                "val_ppl": round(compute_perplexity(val_loss), 4),
                 "lr": lr,
                 "epoch_time_s": round(ep_time, 3),
                 "best_val_loss": round(best_val_loss, 6),
@@ -303,7 +345,7 @@ class Trainer:
                     f"lr={lr:.2e} | time={ep_time:.1f}s{mark}"
                 )
 
-            if self.early_stopping is not None and self.early_stopping.step(val_loss):
+            if should_stop:
                 if verbose:
                     print(
                         f"Early stopping tại epoch {epoch} "
