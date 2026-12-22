@@ -7,7 +7,7 @@ from typing import Any
 
 import torch.nn as nn
 
-from src.models.lstm import LSTMDecoder, LSTMEncoder, LSTMSeq2Seq
+from src.models.lstm import CustomLSTM, CustomLSTMCell, LSTMDecoder, LSTMEncoder, LSTMSeq2Seq
 from src.models.lstm_attention import (
     BahdanauAttention,
     LSTMAttentionDecoder,
@@ -71,6 +71,8 @@ def build_model(
 
 __all__ = [
     "BahdanauAttention",
+    "CustomLSTM",
+    "CustomLSTMCell",
     "LSTMDecoder",
     "LSTMEncoder",
     "LSTMSeq2Seq",

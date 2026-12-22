@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import Any
 
@@ -9,7 +10,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
-from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
+
+from src.models.lstm import CustomLSTM
 
 
 def _normalize_src_mask(src_mask: Tensor, src_len: int) -> Tensor:
@@ -106,11 +108,11 @@ class LuongAttention(nn.Module):
             query = query.unsqueeze(1)
 
         if self.method == "dot":
-            scores = torch.bmm(query, keys.transpose(1, 2))
+            scores = torch.bmm(query, keys.transpose(1, 2)) / math.sqrt(query.shape[-1])
         elif self.method == "general":
             assert self.W_a is not None
             projected_keys = self.W_a(keys)
-            scores = torch.bmm(query, projected_keys.transpose(1, 2))
+            scores = torch.bmm(query, projected_keys.transpose(1, 2)) / math.sqrt(query.shape[-1])
         else:
             assert self.W_q is not None and self.W_k is not None and self.v_a is not None
             # Cộng broadcast (B, T, 1, D) + (B, 1, S, D) để tiết kiệm VRAM hơn cat
@@ -232,12 +234,11 @@ class LSTMAttentionEncoder(nn.Module):
 
         self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=pad_idx)
         self.dropout = nn.Dropout(dropout)
-        self.lstm = nn.LSTM(
+        self.lstm = CustomLSTM(
             input_size=embed_dim,
             hidden_size=enc_hidden_dim,
             num_layers=num_layers,
-            dropout=dropout if num_layers > 1 else 0.0,
-            batch_first=True,
+            dropout=dropout,
             bidirectional=bidirectional,
         )
 
@@ -270,22 +271,9 @@ class LSTMAttentionEncoder(nn.Module):
                 - ``encoder_outputs``: shape ``(batch_size, src_len, output_dim)``
                 - ``hidden``, ``cell``: shape ``(num_layers, batch_size, dec_hidden_dim)``
         """
-        src_len = src.shape[1]
-        lengths = (src != self.pad_idx).sum(dim=1).clamp(min=1).cpu()
-
+        src_mask = src != self.pad_idx
         emb = self.dropout(self.embedding(src))
-        packed = pack_padded_sequence(
-            emb,
-            lengths=lengths,
-            batch_first=True,
-            enforce_sorted=False,
-        )
-        packed_out, (hidden, cell) = self.lstm(packed)
-        encoder_outputs, _ = pad_packed_sequence(
-            packed_out,
-            batch_first=True,
-            total_length=src_len,
-        )
+        encoder_outputs, (hidden, cell) = self.lstm(emb, mask=src_mask)
 
         hidden = self._project_state(hidden, self.bridge_h)
         cell = self._project_state(cell, self.bridge_c)
@@ -339,12 +327,12 @@ class LSTMAttentionDecoder(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
         if self.attention_type == "luong":
-            self.lstm = nn.LSTM(
+            self.lstm = CustomLSTM(
                 input_size=embed_dim,
                 hidden_size=dec_hidden_dim,
                 num_layers=num_layers,
-                dropout=dropout if num_layers > 1 else 0.0,
-                batch_first=True,
+                dropout=dropout,
+                bidirectional=False,
             )
             self.attention: nn.Module = LuongAttention(
                 enc_output_dim=enc_output_dim,
@@ -356,12 +344,12 @@ class LSTMAttentionDecoder(nn.Module):
             self.attn_combine = nn.Linear(enc_output_dim + dec_hidden_dim, dec_hidden_dim)
         else:
             # Bahdanau nối [embedding_t; context_t] đưa vào LSTM từng bước
-            self.lstm = nn.LSTM(
+            self.lstm = CustomLSTM(
                 input_size=embed_dim + enc_output_dim,
                 hidden_size=dec_hidden_dim,
                 num_layers=num_layers,
-                dropout=dropout if num_layers > 1 else 0.0,
-                batch_first=True,
+                dropout=dropout,
+                bidirectional=False,
             )
             self.attention = BahdanauAttention(
                 enc_output_dim=enc_output_dim,
@@ -396,7 +384,7 @@ class LSTMAttentionDecoder(nn.Module):
         emb = self.dropout(self.embedding(tgt))
 
         if self.attention_type == "luong":
-            lstm_out, (new_hidden, new_cell) = self.lstm(emb, (hidden, cell))
+            lstm_out, (new_hidden, new_cell) = self.lstm(emb, hx=(hidden, cell))
             context, attn_weights = self.attention(lstm_out, encoder_outputs, src_mask=src_mask)
             combined = torch.tanh(self.attn_combine(torch.cat([context, lstm_out], dim=-1)))
             dec_output = self.dropout(combined)
@@ -414,7 +402,7 @@ class LSTMAttentionDecoder(nn.Module):
                     src_mask=src_mask,
                 )
                 lstm_in = torch.cat([emb[:, t, :], context_t], dim=-1).unsqueeze(1)
-                out_t, (cur_hidden, cur_cell) = self.lstm(lstm_in, (cur_hidden, cur_cell))
+                out_t, (cur_hidden, cur_cell) = self.lstm(lstm_in, hx=(cur_hidden, cur_cell))
                 out_t = out_t.squeeze(1)
                 combined_t = torch.tanh(
                     self.attn_combine(torch.cat([context_t, out_t], dim=-1))
@@ -523,12 +511,14 @@ class LSTMAttentionSeq2Seq(nn.Module):
             self.projection.weight = self.decoder.embedding.weight
 
     def _init_weights(self) -> None:
-        """Khởi tạo trọng số cho Embedding, LSTM, Attention và Linear."""
+        """Khởi tạo trọng số theo chuẩn Seq2Seq/Luong (uniform [-0.1, 0.1]).
+
+        Tránh dùng ``xavier_uniform_`` trên Embedding lớn + LSTM nhiều tầng vì làm
+        phương sai đầu ra bị co nhỏ, khiến gradient của tầng Attention tiệm cận 0.
+        """
         for name, param in self.named_parameters():
-            if "weight_hh" in name:
-                nn.init.orthogonal_(param)
-            elif param.dim() > 1:
-                nn.init.xavier_uniform_(param)
+            if param.dim() > 1:
+                nn.init.uniform_(param, -0.1, 0.1)
             elif "bias" in name:
                 nn.init.zeros_(param)
 
