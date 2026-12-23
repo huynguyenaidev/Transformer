@@ -32,6 +32,7 @@ from src.data import (  # noqa: E402
     tokenize_text,
 )
 from src.evaluation import Evaluator  # noqa: E402
+from src.evaluation.visualize import format_model_name, plot_attention_heatmap  # noqa: E402
 from src.models import build_model  # noqa: E402
 from src.utils import load_checkpoint, set_seed  # noqa: E402
 
@@ -100,6 +101,24 @@ def parse_args() -> argparse.Namespace:
         default=10,
         help="Số lượng cặp câu mẫu (src, ref, hyp) lưu và hiển thị.",
     )
+    parser.add_argument(
+        "--graphics-dir",
+        type=str,
+        default="report/Graphics",
+        help="Thư mục lưu Attention Heatmap khi config bật evaluation.save_attention.",
+    )
+    parser.add_argument(
+        "--attention-sample-idx",
+        type=int,
+        default=0,
+        help="Chỉ số câu mẫu trong split dùng để vẽ Attention Heatmap.",
+    )
+    parser.add_argument(
+        "--attention-sentence",
+        type=str,
+        default=None,
+        help="Câu nguồn tùy chỉnh để vẽ Attention Heatmap (ghi đè --attention-sample-idx).",
+    )
     return parser.parse_args()
 
 
@@ -124,6 +143,64 @@ def load_yaml_config(path: str | Path) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError(f"File config '{cfg_path}' phải có cấu trúc dictionary/mapping.")
     return data
+
+
+def save_attention_heatmap(
+    evaluator: Evaluator,
+    exp_name: str,
+    src_sentence: str,
+    src_tokenizer: Any,
+    max_decode_len: int,
+    graphics_dir: Path,
+) -> Path | None:
+    """Trích xuất và lưu Attention Heatmap nếu mô hình hỗ trợ ``return_attention=True``.
+
+    Hỗ trợ cả mô hình trả về tensor 3D (``LSTMAttentionSeq2Seq``,
+    shape ``(1, tgt_len, src_len)``) lẫn dict attention nhiều tầng
+    (``Transformer``, lấy Decoder Cross-Attention ở tầng cuối).
+
+    Args:
+        evaluator: Thực thể ``Evaluator`` đã gắn mô hình và vocabulary.
+        exp_name: Tên thí nghiệm (dùng đặt tên file ``<exp_name>_attention_heatmap.png``).
+        src_sentence: Câu ngôn ngữ nguồn dùng để trực quan hóa.
+        src_tokenizer: Hàm tách token cho ngôn ngữ nguồn.
+        max_decode_len: Độ dài giải mã tối đa.
+        graphics_dir: Thư mục lưu file ảnh PNG đầu ra.
+
+    Returns:
+        Đường dẫn ``Path`` tới file ảnh đã lưu, hoặc ``None`` nếu mô hình không
+        hỗ trợ trích xuất attention.
+    """
+    attn_result = evaluator.translate_with_attention(
+        src_sentence=src_sentence,
+        src_tokenizer=src_tokenizer,
+        max_decode_len=max_decode_len,
+    )
+    raw_attention = attn_result.get("attention")
+    if raw_attention is None:
+        return None
+
+    if isinstance(raw_attention, torch.Tensor):
+        attn_matrix = raw_attention.squeeze(0).float()
+    elif isinstance(raw_attention, dict) and raw_attention.get("decoder"):
+        attn_matrix = raw_attention["decoder"][-1]["cross"].squeeze(0).float()
+    else:
+        return None
+
+    src_tokens: list[str] = attn_result["src_tokens"]
+    pred_tokens: list[str] = attn_result["pred_tokens"]
+    tgt_labels = pred_tokens[1:] if len(pred_tokens) > 1 else pred_tokens
+
+    display_name = format_model_name(exp_name)
+    save_path = graphics_dir / f"{exp_name}_attention_heatmap.png"
+    return plot_attention_heatmap(
+        attention=attn_matrix,
+        src_tokens=src_tokens,
+        tgt_tokens=tgt_labels,
+        save_path=save_path,
+        title=f"Attention Heatmap ({display_name})",
+        head_idx=None,
+    )
 
 
 def main() -> None:
@@ -228,6 +305,9 @@ def main() -> None:
         amp_dtype=str(train_cfg.get("amp_dtype", "bfloat16")),
     )
 
+    raw_sources = [src_tokenizer(s) for s in src_sentences]
+    raw_references = [tgt_tokenizer(s) for s in tgt_sentences]
+
     print(
         f"Evaluating '{exp_cfg.get('name', output_dir.name)}' "
         f"({model_cfg.get('name', 'transformer')}) | split={args.split} | "
@@ -239,6 +319,8 @@ def main() -> None:
         beam_size=beam_size,
         length_penalty=length_penalty,
         max_samples_to_return=args.num_samples,
+        raw_references=raw_references,
+        raw_sources=raw_sources,
     )
 
     full_results: dict[str, Any] = {
@@ -281,6 +363,24 @@ def main() -> None:
             print(f"      HYP: {sample['hyp']}")
 
     print(f"\nĐã lưu kết quả đánh giá tại: {output_path}")
+
+    if bool(eval_cfg.get("save_attention", False)) and src_sentences:
+        sample_idx = min(max(args.attention_sample_idx, 0), len(src_sentences) - 1)
+        attn_src = (
+            args.attention_sentence
+            if args.attention_sentence is not None
+            else src_sentences[sample_idx]
+        )
+        heatmap_path = save_attention_heatmap(
+            evaluator=evaluator,
+            exp_name=str(exp_cfg.get("name", output_dir.name)),
+            src_sentence=attn_src,
+            src_tokenizer=src_tokenizer,
+            max_decode_len=max_decode_len,
+            graphics_dir=Path(args.graphics_dir),
+        )
+        if heatmap_path is not None:
+            print(f"Đã lưu Attention Heatmap tại: {heatmap_path}")
 
 
 if __name__ == "__main__":

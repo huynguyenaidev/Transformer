@@ -32,7 +32,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.nn.functional as F
-import yaml
 from torch import Tensor
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -120,6 +119,11 @@ def parse_args() -> argparse.Namespace:
         "--run-ablation",
         action="store_true",
         help="Chạy thêm thí nghiệm Ablation Study cho các biến thể Transformer.",
+    )
+    parser.add_argument(
+        "--reeval-ablation",
+        action="store_true",
+        help="Đánh giá lại các checkpoint ablation đã train sẵn trong outputs/ablation/ mà không train lại.",
     )
     parser.add_argument(
         "--ablation-variants",
@@ -474,8 +478,9 @@ def run_ablation_study(
     graphics_dir: Path,
     epochs_override: int | None = None,
     beam_size_override: int | None = None,
+    reeval_only: bool = False,
 ) -> list[dict[str, Any]]:
-    """Huấn luyện và đánh giá các biến thể Transformer cho Ablation Study.
+    """Huấn luyện (hoặc đánh giá lại) các biến thể Transformer cho Ablation Study.
 
     Tự động tái sử dụng kết quả baseline từ ``outputs/transformer/eval_test.json``
     nếu đã có, và lưu từng biến thể vào ``outputs/ablation/<variant>/``.
@@ -487,6 +492,8 @@ def run_ablation_study(
         graphics_dir: Thư mục lưu biểu đồ tổng hợp ablation.
         epochs_override: Ghi đè số epoch tối đa nếu khác ``None``.
         beam_size_override: Ghi đè ``beam_size`` khi đánh giá nếu khác ``None``.
+        reeval_only: Nếu ``True``, chỉ nạp ``best.pt`` và ``summary.json`` đã có
+            để chạy đánh giá lại trên tập test mà không huấn luyện lại.
 
     Returns:
         Danh sách các hàng kết quả (bao gồm baseline và các biến thể).
@@ -609,6 +616,9 @@ def run_ablation_study(
     max_decode_len = int(eval_cfg.get("max_decode_len", 64))
     length_penalty = float(eval_cfg.get("length_penalty", 0.6))
 
+    raw_test_sources = [src_tokenizer(s) for s in prepared.test_src]
+    raw_test_references = [tgt_tokenizer(s) for s in prepared.test_tgt]
+
     for variant_name in variants:
         overrides = ABLATION_PRESETS[variant_name]
         var_cfg = copy.deepcopy(dict(base_config))
@@ -617,16 +627,9 @@ def run_ablation_study(
         var_cfg["experiment"]["name"] = f"transformer_{variant_name}"
         var_cfg["experiment"]["output_dir"] = str(var_out_dir)
 
-        print(f"\n=== Ablation variant: {variant_name} ({overrides}) ===")
+        mode_label = "Re-evaluating" if reeval_only else "Training & evaluating"
+        print(f"\n=== Ablation variant ({mode_label}): {variant_name} ({overrides}) ===")
         set_seed(seed)
-        train_loader = create_translation_dataloader(
-            train_dataset,
-            batch_size=batch_size,
-            shuffle=True,
-            pad_idx=pad_idx,
-            num_workers=num_workers,
-            pin_memory=pin_memory,
-        )
 
         model = build_model(
             config=var_cfg,
@@ -634,39 +637,52 @@ def run_ablation_study(
             tgt_vocab_size=len(prepared.tgt_vocab),
             pad_idx=pad_idx,
         )
-        optimizer = build_optimizer(model, var_cfg.get("optimizer", {}))
-        d_model = int(var_cfg["model"].get("d_model", 256))
-        scheduler, step_per_batch = build_scheduler(
-            optimizer=optimizer,
-            scheduler_cfg=var_cfg.get("scheduler", None),
-            d_model=d_model,
-            total_epochs=epochs,
-        )
-        patience = int(train_cfg.get("early_stopping_patience", 6))
-        early_stopping = EarlyStopping(patience=patience, mode="min") if patience > 0 else None
 
-        logger = ExperimentLogger(output_dir=var_out_dir, use_tensorboard=False)
-        logger.log_config(var_cfg)
-        trainer = Trainer(
-            model=model,
-            optimizer=optimizer,
-            device=device,
-            pad_idx=pad_idx,
-            output_dir=var_out_dir,
-            scheduler=scheduler,
-            step_scheduler_per_batch=step_per_batch,
-            early_stopping=early_stopping,
-            logger=logger,
-            label_smoothing=float(train_cfg.get("label_smoothing", 0.0)),
-            grad_clip=float(train_cfg.get("grad_clip", 1.0)),
-            accum_steps=int(train_cfg.get("accum_steps", 1)),
-            use_amp=bool(train_cfg.get("amp", True)),
-            amp_dtype=str(train_cfg.get("amp_dtype", "bfloat16")),
-        )
-        try:
-            summary = trainer.fit(train_loader, val_loader, epochs=epochs, verbose=True)
-        finally:
-            logger.close()
+        if reeval_only:
+            summary_path = var_out_dir / "summary.json"
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        else:
+            train_loader = create_translation_dataloader(
+                train_dataset,
+                batch_size=batch_size,
+                shuffle=True,
+                pad_idx=pad_idx,
+                num_workers=num_workers,
+                pin_memory=pin_memory,
+            )
+            optimizer = build_optimizer(model, var_cfg.get("optimizer", {}))
+            d_model = int(var_cfg["model"].get("d_model", 256))
+            scheduler, step_per_batch = build_scheduler(
+                optimizer=optimizer,
+                scheduler_cfg=var_cfg.get("scheduler", None),
+                d_model=d_model,
+                total_epochs=epochs,
+            )
+            patience = int(train_cfg.get("early_stopping_patience", 6))
+            early_stopping = EarlyStopping(patience=patience, mode="min") if patience > 0 else None
+
+            logger = ExperimentLogger(output_dir=var_out_dir, use_tensorboard=False)
+            logger.log_config(var_cfg)
+            trainer = Trainer(
+                model=model,
+                optimizer=optimizer,
+                device=device,
+                pad_idx=pad_idx,
+                output_dir=var_out_dir,
+                scheduler=scheduler,
+                step_scheduler_per_batch=step_per_batch,
+                early_stopping=early_stopping,
+                logger=logger,
+                label_smoothing=float(train_cfg.get("label_smoothing", 0.0)),
+                grad_clip=float(train_cfg.get("grad_clip", 1.0)),
+                accum_steps=int(train_cfg.get("accum_steps", 1)),
+                use_amp=bool(train_cfg.get("amp", True)),
+                amp_dtype=str(train_cfg.get("amp_dtype", "bfloat16")),
+            )
+            try:
+                summary = trainer.fit(train_loader, val_loader, epochs=epochs, verbose=True)
+            finally:
+                logger.close()
 
         load_checkpoint(var_out_dir / "best.pt", model, map_location=device)
         evaluator = Evaluator(
@@ -683,6 +699,8 @@ def run_ablation_study(
             beam_size=beam_size,
             length_penalty=length_penalty,
             max_samples_to_return=5,
+            raw_references=raw_test_references,
+            raw_sources=raw_test_sources,
         )
         (var_out_dir / "eval_test.json").write_text(
             json.dumps(eval_res, ensure_ascii=False, indent=2),
@@ -767,9 +785,9 @@ def main() -> None:
     else:
         print(f"[Cảnh báo] Không tìm thấy checkpoint '{checkpoint_path}', bỏ qua bước vẽ Attention.")
 
-    # 3. Chạy Ablation Study nếu được yêu cầu, hoặc vẽ lại từ CSV đã có
+    # 3. Chạy Ablation Study (hoặc đánh giá lại checkpoint ablation), hoặc vẽ lại từ CSV đã có
     ablation_csv = Path("outputs/ablation_transformer.csv")
-    if args.run_ablation:
+    if args.run_ablation or args.reeval_ablation:
         run_ablation_study(
             base_config=config,
             variants=args.ablation_variants,
@@ -777,6 +795,7 @@ def main() -> None:
             graphics_dir=graphics_dir,
             epochs_override=args.ablation_epochs,
             beam_size_override=args.ablation_beam_size,
+            reeval_only=args.reeval_ablation and not args.run_ablation,
         )
     elif ablation_csv.is_file():
         with ablation_csv.open("r", encoding="utf-8", newline="") as f:

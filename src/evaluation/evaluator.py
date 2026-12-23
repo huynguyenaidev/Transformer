@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Sequence
 from typing import Any
 
 import torch
@@ -276,28 +277,65 @@ class Evaluator:
         beam_size: int = 1,
         length_penalty: float = 0.6,
         max_samples_to_return: int = 10,
+        raw_references: Sequence[Sequence[str]] | None = None,
+        raw_sources: Sequence[Sequence[str]] | None = None,
     ) -> dict[str, Any]:
         """Chạy đánh giá đầy đủ (loss, BLEU, tốc độ inference, length buckets).
 
+        Sử dụng câu tham chiếu gốc (không bị thay thế từ OOV bằng ``<UNK>``) để tính
+        corpus BLEU chuẩn xác. Nếu không truyền ``raw_references``/``raw_sources``,
+        hàm sẽ tự động trích xuất từ ``dataloader.dataset`` khi dataset có thuộc tính
+        ``tgt_sentences``/``src_sentences`` và tokenizer tương ứng.
+
         Args:
-            dataloader: DataLoader tập test/validation.
+            dataloader: DataLoader tập test/validation (cần giữ ``shuffle=False``).
             max_decode_len: Độ dài câu dịch tối đa khi giải mã.
             beam_size: Kích thước beam (``1`` = Greedy Search, ``> 1`` = Beam Search).
             length_penalty: Hệ số điều chỉnh độ dài cho Beam Search.
             max_samples_to_return: Số cặp câu mẫu ``(src, ref, hyp)`` trả về để kiểm tra.
+            raw_references: Danh sách câu tham chiếu gốc đã tách token (không có ``<UNK>``).
+            raw_sources: Danh sách câu nguồn gốc đã tách token (không có ``<UNK>``).
 
         Returns:
             Dictionary tổng hợp toàn bộ kết quả đánh giá, predictions mẫu và
             ``bleu_by_length``.
+
+        Raises:
+            ValueError: Nếu độ dài ``raw_references`` hoặc ``raw_sources`` không khớp
+                với kích thước tập dữ liệu.
         """
         self.model.eval()
         loss_metrics = self.evaluate_loss_and_acc(dataloader)
         param_counts = count_parameters(self.model)
 
+        dataset: Any = dataloader.dataset
+        resolved_refs: list[list[str]] | None = None
+        if raw_references is not None:
+            resolved_refs = [list(tokens) for tokens in raw_references]
+        elif hasattr(dataset, "tgt_sentences") and hasattr(dataset, "tgt_tokenizer"):
+            resolved_refs = [dataset.tgt_tokenizer(s) for s in dataset.tgt_sentences]
+
+        resolved_srcs: list[list[str]] | None = None
+        if raw_sources is not None:
+            resolved_srcs = [list(tokens) for tokens in raw_sources]
+        elif hasattr(dataset, "src_sentences") and hasattr(dataset, "src_tokenizer"):
+            resolved_srcs = [dataset.src_tokenizer(s) for s in dataset.src_sentences]
+
+        dataset_len = len(dataset) if hasattr(dataset, "__len__") else None
+        if resolved_refs is not None and dataset_len is not None and len(resolved_refs) != dataset_len:
+            raise ValueError(
+                f"raw_references có {len(resolved_refs)} câu nhưng dataset có {dataset_len} câu."
+            )
+        if resolved_srcs is not None and dataset_len is not None and len(resolved_srcs) != dataset_len:
+            raise ValueError(
+                f"raw_sources có {len(resolved_srcs)} câu nhưng dataset có {dataset_len} câu."
+            )
+
         references: list[list[str]] = []
         hypotheses: list[list[str]] = []
         src_lengths: list[int] = []
         sample_predictions: list[dict[str, str]] = []
+        sample_idx = 0
 
         if self.device.type == "cuda":
             torch.cuda.synchronize(self.device)
@@ -340,9 +378,18 @@ class Evaluator:
             tgt_rows = tgt.tolist()
 
             for s_ids, r_ids, h_ids in zip(src_rows, tgt_rows, pred_rows, strict=True):
-                src_tokens = self.src_vocab.decode(s_ids, skip_special=True, stop_at_eos=True)
-                ref_tokens = self.tgt_vocab.decode(r_ids, skip_special=True, stop_at_eos=True)
+                src_tokens = (
+                    resolved_srcs[sample_idx]
+                    if resolved_srcs is not None
+                    else self.src_vocab.decode(s_ids, skip_special=True, stop_at_eos=True)
+                )
+                ref_tokens = (
+                    resolved_refs[sample_idx]
+                    if resolved_refs is not None
+                    else self.tgt_vocab.decode(r_ids, skip_special=True, stop_at_eos=True)
+                )
                 hyp_tokens = self.tgt_vocab.decode(h_ids, skip_special=True, stop_at_eos=True)
+                sample_idx += 1
 
                 src_lengths.append(len(src_tokens))
                 references.append(ref_tokens)

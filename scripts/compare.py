@@ -24,7 +24,11 @@ from src.evaluation.visualize import (
 
 
 def parse_args() -> argparse.Namespace:
-    """Phân tích tham số dòng lệnh."""
+    """Phân tích tham số dòng lệnh cho script tổng hợp so sánh.
+
+    Returns:
+        Đối tượng ``argparse.Namespace`` chứa các tham số đã parse.
+    """
     parser = argparse.ArgumentParser(description="So sánh kết quả các mô hình đã train.")
     parser.add_argument(
         "--configs",
