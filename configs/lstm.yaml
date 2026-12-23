@@ -17,7 +17,7 @@ data:
   max_src_vocab_size: null
   max_tgt_vocab_size: null
   max_seq_len: 64
-  max_train_len: 62  # Dành 2 vị trí cho <SOS> và <EOS>
+  max_train_len: 62 # Dành 2 vị trí cho <SOS> và <EOS>
 
 dataloader:
   batch_size: 64
@@ -30,15 +30,16 @@ model:
   hidden_dim: 256
   num_layers: 2
   dropout: 0.3
-  bidirectional: false
+  bidirectional: true
+  reverse_src: false # Đảo thứ tự content tokens câu nguồn (Sutskever et al., 2014)
   tie_embeddings: false
 
 training:
   epochs: 30
   amp: true
-  amp_dtype: bfloat16  # bfloat16 | float16
+  amp_dtype: bfloat16 # bfloat16 | float16
   grad_clip: 1.0
-  accum_steps: 2       # Effective batch size = 64 * 2 = 128
+  accum_steps: 2 # Effective batch size = 64 * 2 = 128
   label_smoothing: 0.1
   early_stopping_patience: 6
 

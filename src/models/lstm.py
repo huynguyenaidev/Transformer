@@ -252,6 +252,31 @@ class CustomLSTM(nn.Module):
         return layer_out, (h_n, c_n)
 
 
+def _reverse_content_tokens(src: Tensor, pad_idx: int) -> Tensor:
+    """Đảo ngược thứ tự các token nội dung giữa ``<SOS>`` và ``<EOS>``.
+
+    Chuyển ``[<SOS>, w_1, ..., w_n, <EOS>, <PAD>...]`` thành
+    ``[<SOS>, w_n, ..., w_1, <EOS>, <PAD>...]`` theo kiểu Sutskever et al. (2014),
+    giữ nguyên vị trí ``<SOS>``, ``<EOS>`` và vùng ``<PAD>`` ở cuối câu.
+
+    Args:
+        src: Tensor chỉ số token nguồn, shape ``(batch_size, src_len)``.
+        pad_idx: Index của special token ``<PAD>``.
+
+    Returns:
+        Tensor cùng shape và dtype với ``src`` đã đảo thứ tự content tokens.
+    """
+    batch_size, seq_len = src.shape
+    if seq_len <= 3:
+        return src
+
+    lengths = (src != pad_idx).sum(dim=1, keepdim=True)
+    pos = torch.arange(seq_len, device=src.device).unsqueeze(0)
+    is_content = (pos >= 1) & (pos < lengths - 1)
+    rev_idx = torch.where(is_content, lengths - 1 - pos, pos)
+    return torch.gather(src, dim=1, index=rev_idx.expand(batch_size, seq_len))
+
+
 class LSTMEncoder(nn.Module):
     """Encoder dùng CustomLSTM nhiều lớp có masking ``<PAD>``.
 
@@ -268,6 +293,7 @@ class LSTMEncoder(nn.Module):
         dropout: float = 0.3,
         pad_idx: int = 0,
         bidirectional: bool = False,
+        reverse_src: bool = False,
     ) -> None:
         """Khởi tạo LSTMEncoder.
 
@@ -279,12 +305,15 @@ class LSTMEncoder(nn.Module):
             dropout: Xác suất Dropout cho embedding và giữa các tầng LSTM.
             pad_idx: Index của special token ``<PAD>``.
             bidirectional: Có dùng LSTM hai chiều ở Encoder hay không.
+            reverse_src: Có đảo ngược thứ tự các token nội dung đầu vào (theo
+                Sutskever et al., 2014) hay không. Chỉ áp dụng khi ``bidirectional=False``.
         """
         super().__init__()
         self.pad_idx = pad_idx
         self.num_layers = num_layers
         self.hidden_dim = hidden_dim
         self.bidirectional = bidirectional
+        self.reverse_src = reverse_src
 
         self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=pad_idx)
         self.dropout = nn.Dropout(dropout)
@@ -334,6 +363,8 @@ class LSTMEncoder(nn.Module):
             Bộ ``(hidden, cell)``, mỗi tensor có shape
             ``(num_layers, batch_size, hidden_dim)``.
         """
+        if self.reverse_src and not self.bidirectional:
+            src = _reverse_content_tokens(src, pad_idx=self.pad_idx)
         src_mask = src != self.pad_idx
         emb = self.dropout(self.embedding(src))
         _, (hidden, cell) = self.lstm(emb, mask=src_mask)
@@ -420,6 +451,7 @@ class LSTMSeq2Seq(nn.Module):
         pad_idx: int = 0,
         bidirectional: bool = False,
         tie_embeddings: bool = False,
+        reverse_src: bool = False,
     ) -> None:
         """Khởi tạo mô hình LSTMSeq2Seq.
 
@@ -434,6 +466,8 @@ class LSTMSeq2Seq(nn.Module):
             bidirectional: Có dùng LSTM hai chiều ở Encoder hay không.
             tie_embeddings: Có chia sẻ trọng số giữa target embedding và
                 output projection hay không (yêu cầu ``embed_dim == hidden_dim``).
+            reverse_src: Có đảo ngược thứ tự content tokens câu nguồn ở Encoder hay không
+                (theo Sutskever et al., 2014; chỉ áp dụng khi ``bidirectional=False``).
 
         Raises:
             ValueError: Nếu ``tie_embeddings=True`` nhưng ``embed_dim != hidden_dim``.
@@ -451,6 +485,7 @@ class LSTMSeq2Seq(nn.Module):
         self.hidden_dim = hidden_dim
         self.num_layers = num_layers
         self.pad_idx = pad_idx
+        self.reverse_src = reverse_src
 
         self.encoder = LSTMEncoder(
             vocab_size=src_vocab_size,
@@ -460,6 +495,7 @@ class LSTMSeq2Seq(nn.Module):
             dropout=dropout,
             pad_idx=pad_idx,
             bidirectional=bidirectional,
+            reverse_src=reverse_src,
         )
         self.decoder = LSTMDecoder(
             vocab_size=tgt_vocab_size,
@@ -517,6 +553,7 @@ class LSTMSeq2Seq(nn.Module):
             pad_idx=pad_idx,
             bidirectional=bool(model_cfg.get("bidirectional", False)),
             tie_embeddings=bool(model_cfg.get("tie_embeddings", False)),
+            reverse_src=bool(model_cfg.get("reverse_src", False)),
         )
 
     def encode(

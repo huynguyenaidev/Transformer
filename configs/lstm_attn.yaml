@@ -35,6 +35,7 @@ model:
   attention_type: luong   # luong | bahdanau
   luong_method: general   # dot | general | concat (khi attention_type=luong)
   attn_dim: 256           # Dùng cho concat hoặc bahdanau
+  input_feeding: false    # Luong Sec. 3.3: true nối h_tilde_{t-1} vào input Decoder; false chạy vector hóa nhanh
   tie_embeddings: false
 
 training:

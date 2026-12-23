@@ -321,6 +321,7 @@ class LSTMAttentionDecoder(nn.Module):
         attention_type: str = "luong",
         luong_method: str = "general",
         attn_dim: int | None = None,
+        input_feeding: bool = False,
     ) -> None:
         """Khởi tạo LSTMAttentionDecoder.
 
@@ -335,6 +336,10 @@ class LSTMAttentionDecoder(nn.Module):
             attention_type: Loại attention (``"luong"`` hoặc ``"bahdanau"``).
             luong_method: Hàm tính điểm khi dùng Luong (``"dot"``, ``"general"``, ``"concat"``).
             attn_dim: Số chiều không gian attention trung gian.
+            input_feeding: Có nối vector attentional ``h_tilde_{t-1}`` vào đầu vào
+                tầng LSTM đầu tiên của Decoder hay không (Luong et al., 2015, Sec. 3.3).
+                Chỉ áp dụng cho ``attention_type="luong"`` (nhánh ``"bahdanau"`` vốn đã
+                nối ``context_t`` vào đầu vào LSTM).
 
         Raises:
             ValueError: Nếu ``attention_type`` hoặc ``num_layers`` không hợp lệ.
@@ -349,12 +354,17 @@ class LSTMAttentionDecoder(nn.Module):
                 f"attention_type phải là 'luong' hoặc 'bahdanau', nhận được '{attention_type}'."
             )
 
+        self.dec_hidden_dim = dec_hidden_dim
+        self.input_feeding = bool(input_feeding) if self.attention_type == "luong" else False
+
         self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=pad_idx)
         self.dropout = nn.Dropout(dropout)
 
         if self.attention_type == "luong":
+            # Khi bật input-feeding, chỉ tầng LSTM thứ nhất nhận [emb_t; h_tilde_{t-1}]
+            lstm_input_dim = embed_dim + dec_hidden_dim if self.input_feeding else embed_dim
             self.lstm = CustomLSTM(
-                input_size=embed_dim,
+                input_size=lstm_input_dim,
                 hidden_size=dec_hidden_dim,
                 num_layers=num_layers,
                 dropout=dropout,
@@ -410,10 +420,38 @@ class LSTMAttentionDecoder(nn.Module):
         emb = self.dropout(self.embedding(tgt))
 
         if self.attention_type == "luong":
-            lstm_out, (new_hidden, new_cell) = self.lstm(emb, hx=(hidden, cell))
-            context, attn_weights = self.attention(lstm_out, encoder_outputs, src_mask=src_mask)
-            combined = torch.tanh(self.attn_combine(torch.cat([context, lstm_out], dim=-1)))
-            dec_output = self.dropout(combined)
+            if not self.input_feeding:
+                lstm_out, (new_hidden, new_cell) = self.lstm(emb, hx=(hidden, cell))
+                context, attn_weights = self.attention(lstm_out, encoder_outputs, src_mask=src_mask)
+                combined = torch.tanh(self.attn_combine(torch.cat([context, lstm_out], dim=-1)))
+                dec_output = self.dropout(combined)
+            else:
+                batch_size, tgt_len = tgt.shape
+                step_outputs: list[Tensor] = []
+                step_attns: list[Tensor] = []
+                cur_hidden, cur_cell = hidden, cell
+                h_tilde = emb.new_zeros((batch_size, self.dec_hidden_dim))
+
+                for t in range(tgt_len):
+                    emb_t = emb[:, t, :]
+                    lstm_in = torch.cat([emb_t, h_tilde.to(emb_t.dtype)], dim=-1).unsqueeze(1)
+                    out_t, (cur_hidden, cur_cell) = self.lstm(lstm_in, hx=(cur_hidden, cur_cell))
+                    out_t = out_t.squeeze(1)
+                    context_t, attn_t = self.attention(
+                        out_t,
+                        encoder_outputs,
+                        src_mask=src_mask,
+                    )
+                    h_tilde = torch.tanh(
+                        self.attn_combine(torch.cat([context_t, out_t], dim=-1))
+                    )
+                    h_tilde = self.dropout(h_tilde)
+                    step_outputs.append(h_tilde)
+                    step_attns.append(attn_t)
+
+                dec_output = torch.stack(step_outputs, dim=1)
+                attn_weights = torch.stack(step_attns, dim=1)
+                new_hidden, new_cell = cur_hidden, cur_cell
         else:
             tgt_len = tgt.shape[1]
             step_outputs: list[Tensor] = []
@@ -470,6 +508,7 @@ class LSTMAttentionSeq2Seq(nn.Module):
         luong_method: str = "general",
         attn_dim: int | None = None,
         tie_embeddings: bool = False,
+        input_feeding: bool = False,
     ) -> None:
         """Khởi tạo mô hình LSTMAttentionSeq2Seq.
 
@@ -488,6 +527,8 @@ class LSTMAttentionSeq2Seq(nn.Module):
             attn_dim: Số chiều tầng ẩn trung gian của Attention.
             tie_embeddings: Chia sẻ trọng số giữa target embedding và projection
                 (chỉ áp dụng khi ``embed_dim == dec_hidden_dim``).
+            input_feeding: Có bật Input-feeding (Luong et al., 2015, Sec. 3.3) cho
+                nhánh ``attention_type="luong"`` hay không.
 
         Raises:
             ValueError: Nếu ``tie_embeddings=True`` nhưng ``embed_dim != dec_hidden_dim``.
@@ -507,6 +548,7 @@ class LSTMAttentionSeq2Seq(nn.Module):
         self.num_layers = num_layers
         self.pad_idx = pad_idx
         self.attention_type = attention_type.lower()
+        self.input_feeding = bool(input_feeding) if self.attention_type == "luong" else False
 
         self.encoder = LSTMAttentionEncoder(
             vocab_size=src_vocab_size,
@@ -529,6 +571,7 @@ class LSTMAttentionSeq2Seq(nn.Module):
             attention_type=attention_type,
             luong_method=luong_method,
             attn_dim=attn_dim,
+            input_feeding=input_feeding,
         )
         self.projection = nn.Linear(dec_hidden_dim, tgt_vocab_size)
 
@@ -588,6 +631,7 @@ class LSTMAttentionSeq2Seq(nn.Module):
             luong_method=str(model_cfg.get("luong_method", "general")),
             attn_dim=int(attn_dim_raw) if attn_dim_raw is not None else None,
             tie_embeddings=bool(model_cfg.get("tie_embeddings", False)),
+            input_feeding=bool(model_cfg.get("input_feeding", False)),
         )
 
     def encode(
