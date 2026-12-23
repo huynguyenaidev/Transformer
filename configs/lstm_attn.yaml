@@ -31,7 +31,7 @@ model:
   dec_hidden_dim: 256
   num_layers: 2
   dropout: 0.3
-  bidirectional: true
+  bidirectional: false
   attention_type: luong   # luong | bahdanau
   luong_method: general   # dot | general | concat (khi attention_type=luong)
   attn_dim: 256           # Dùng cho concat hoặc bahdanau

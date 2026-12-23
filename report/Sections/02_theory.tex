@@ -327,16 +327,16 @@ Như vậy, mặc dù Attention đã loại bỏ nút thắt nén cứng bằng 
 \subsection{Kiến trúc Transformer}
 \label{subsec:transformer_architecture}
 
-Kiến trúc \textbf{Transformer} loại bỏ hoàn toàn cơ chế \emph{recurrence} và \emph{convolution}, xây dựng mô hình \emph{Encoder--Decoder} dựa thuần túy vào \emph{Attention} để mô hình hóa phụ thuộc toàn cục giữa chuỗi đầu vào và chuỗi đầu ra trong cùng không gian biểu diễn $\mathbb{R}^{d_{\text{model}}}$.
+Kiến trúc \textbf{Transformer} loại bỏ hoàn toàn cơ chế \emph{recurrence} và \emph{convolution}, xây dựng mô hình \emph{Encoder--Decoder} dựa thuần túy vào \emph{Attention} để nắm bắt các \emph{global dependencies} giữa chuỗi đầu vào và chuỗi đầu ra trong cùng không gian biểu diễn $\mathbb{R}^{d_{\text{model}}}$.
 
 \subsubsection{Tổng quan kiến trúc Encoder--Decoder}
 
-Xét một mini-batch kích thước $B$ gồm chuỗi nguồn độ dài $L_s$ và chuỗi đích dịch phải một vị trí (\emph{shifted right}) độ dài $L_t$. Sau khi ánh xạ qua lớp \emph{Embedding} và cộng \emph{Positional Encoding} để thu được các tensor đầu vào $X^{(0)} \in \mathbb{R}^{B \times L_s \times d_{\text{model}}}$ và $Y^{(0)} \in \mathbb{R}^{B \times L_t \times d_{\text{model}}}$, luồng biến đổi qua hai khối \emph{Encoder--Decoder} (Hình~\ref{fig:transformer_architecture}) có dạng:
+Xét một mini-batch kích thước $B$ gồm chuỗi nguồn độ dài $L_s$ và chuỗi đích được \emph{shifted right} một vị trí (thêm \texttt{<SOS>} ở đầu) độ dài $L_t$. Sau khi ánh xạ qua lớp \emph{Embedding} và cộng \emph{Positional Encoding} để thu được các tensor đầu vào $X^{(0)} \in \mathbb{R}^{B \times L_s \times d_{\text{model}}}$ và $Y^{(0)} \in \mathbb{R}^{B \times L_t \times d_{\text{model}}}$, luồng biến đổi qua hai khối \emph{Encoder--Decoder} (Hình~\ref{fig:transformer_architecture}) có dạng:
 \begin{equation}
     Z = \operatorname{Encoder}\!\left(X^{(0)}\right) \in \mathbb{R}^{B \times L_s \times d_{\text{model}}}, \qquad
     H = \operatorname{Decoder}\!\left(Y^{(0)}, Z\right) \in \mathbb{R}^{B \times L_t \times d_{\text{model}}},
 \end{equation}
-tiếp theo là phép chiếu tuyến tính và hàm $\operatorname{softmax}$ chuyển $H$ sang tensor xác suất $\hat{P} = \operatorname{softmax}(H W_{\text{out}} + b_{\text{out}}) \in \mathbb{R}^{B \times L_t \times |V_{\text{tgt}}|}$ (với $W_{\text{out}} \in \mathbb{R}^{d_{\text{model}} \times |V_{\text{tgt}}|}$, $b_{\text{out}} \in \mathbb{R}^{|V_{\text{tgt}}|}$), trong đó mỗi lát cắt tại bước $t$ biểu diễn phân phối $\hat{P}(y_t \mid y_{<t}, x) \in \mathbb{R}^{|V_{\text{tgt}}|}$ trên từ vựng đích (có thể chia sẻ ma trận trọng số giữa các lớp \emph{Embedding} và lớp chiếu tuyến tính trước \emph{softmax}).
+tiếp theo là phép chiếu tuyến tính và hàm $\operatorname{softmax}$ chuyển $H$ sang tensor xác suất $\hat{P} = \operatorname{softmax}(H W_{\text{out}} + b_{\text{out}}) \in \mathbb{R}^{B \times L_t \times |V_{\text{tgt}}|}$ (với $W_{\text{out}} \in \mathbb{R}^{d_{\text{model}} \times |V_{\text{tgt}}|}$, $b_{\text{out}} \in \mathbb{R}^{|V_{\text{tgt}}|}$), trong đó vector đầu ra tại mỗi vị trí $t$ biểu diễn phân phối $\hat{P}(y_t \mid y_{<t}, x) \in \mathbb{R}^{|V_{\text{tgt}}|}$ trên từ vựng đích (có thể chia sẻ ma trận trọng số giữa các lớp \emph{Embedding} và lớp chiếu tuyến tính trước \emph{softmax}).
 
 \begin{figure}[htb]
     \centering
@@ -348,7 +348,7 @@ tiếp theo là phép chiếu tuyến tính và hàm $\operatorname{softmax}$ ch
 Cấu trúc xếp chồng (\emph{stack}) gồm $N$ lớp đồng nhất (cấu hình gốc: $N = 6$, $d_{\text{model}} = 512$):
 \begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
     \item \textbf{Encoder Stack:} Mỗi lớp gồm 2 \emph{sub-layer} là \emph{Multi-Head Self-Attention} và \emph{Position-wise Feed-Forward Network} (FFN).
-    \item \textbf{Decoder Stack:} Ngoài 2 \emph{sub-layer} tương tự Encoder (với \emph{Self-Attention} được che nhân quả), mỗi lớp chèn thêm \emph{sub-layer} thứ hai là \emph{Encoder--Decoder Attention} (\emph{Cross-Attention}) truy vấn trên đầu ra $Z$ của Encoder.
+    \item \textbf{Decoder Stack:} Ngoài 2 \emph{sub-layer} tương tự Encoder (dùng \emph{Masked Self-Attention} với \emph{Causal Mask}), mỗi lớp chèn thêm \emph{sub-layer} thứ hai là \emph{Encoder--Decoder Attention} (\emph{Cross-Attention}) truy vấn trên đầu ra $Z$ của Encoder.
 \end{itemize}
 Mọi \emph{sub-layer} đều bao quanh bởi \emph{Residual Connection} kết hợp \emph{Layer Normalization} và duy trì bất biến kích thước tensor $(B, L, d_{\text{model}})$ xuyên suốt mạng.
 
@@ -361,8 +361,8 @@ Các token nguồn và đích được ánh xạ thành vector liên tục trong
 \end{equation}
 Khi các phần tử của ma trận \emph{Embedding} được khởi tạo quanh $0$ với phương sai $\operatorname{Var}(E[w_t]_j) \approx 1/d_{\text{model}}$ (độ lệch chuẩn $1/\sqrt{d_{\text{model}}}$, rất nhỏ khi $d_{\text{model}}$ lớn), phép nhân với $\sqrt{d_{\text{model}}}$ làm phương sai tăng thêm $d_{\text{model}}$ lần, đạt $\operatorname{Var}(\sqrt{d_{\text{model}}}\, E[w_t]_j) \approx 1$. Nhờ đó, biên độ của \emph{Token Embedding} cân bằng với các giá trị thuộc $[-1, 1]$ của \emph{Positional Encoding}, tránh để tín hiệu vị trí lấn át thông tin ngữ nghĩa của token.
 
-\paragraph{Tính đẳng biến hoán vị và vai trò của Positional Encoding.}
-Do không có \emph{recurrence} hay \emph{convolution}, phép \emph{Self-Attention} thuần (không có \emph{Causal Mask}) trên chuỗi biểu diễn $X \in \mathbb{R}^{L \times d_{\text{model}}}$ mang tính đẳng biến hoán vị (\emph{Permutation Equivariance}): với mọi ma trận hoán vị $P \in \{0, 1\}^{L \times L}$ ($P^\top P = I$),
+\paragraph{Tính chất Permutation Equivariance và vai trò của Positional Encoding.}
+Do không có \emph{recurrence} hay \emph{convolution}, phép \emph{Self-Attention} thuần (không có \emph{Causal Mask}) trên chuỗi biểu diễn $X \in \mathbb{R}^{L \times d_{\text{model}}}$ mang tính chất \emph{Permutation Equivariance}: với mọi ma trận hoán vị $P \in \{0, 1\}^{L \times L}$ ($P^\top P = I$),
 \begin{equation}
     \operatorname{SelfAttn}(PX) = P\,\operatorname{SelfAttn}(X).
 \end{equation}
@@ -391,7 +391,7 @@ với chỉ số chiều $i \in \{0, \dots, \lfloor d_{\text{model}}/2 \rfloor -
         \operatorname{PE}_{(pos, 2i+1)}
     \end{bmatrix}.
 \end{equation}
-Đồng thời, với $d_{\text{model}}$ chẵn, tích vô hướng $\langle \operatorname{PE}_{pos}, \operatorname{PE}_{pos+\Delta} \rangle = \sum_{i=0}^{d_{\text{model}}/2 - 1} \cos(\omega_i \Delta)$ chỉ phụ thuộc khoảng cách $|\Delta|$, giúp mô hình dễ học quan hệ vị trí tương đối. So với \emph{Learned Positional Encoding} (học trực tiếp bảng tham số $P_{\text{learn}} \in \mathbb{R}^{L_{\max} \times d_{\text{model}}}$), hai phương pháp cho chất lượng tương đương trong dải độ dài đã thấy, nhưng \emph{Sinusoidal PE} không tốn tham số huấn luyện và có tiềm năng ngoại suy (\emph{extrapolate}) cho các chuỗi dài hơn độ dài gặp lúc huấn luyện.
+Đồng thời, với $d_{\text{model}}$ chẵn, tích vô hướng $\langle \operatorname{PE}_{pos}, \operatorname{PE}_{pos+\Delta} \rangle = \sum_{i=0}^{d_{\text{model}}/2 - 1} \cos(\omega_i \Delta)$ chỉ phụ thuộc khoảng cách $|\Delta|$, giúp mô hình dễ học quan hệ vị trí tương đối. So với \emph{Learned Positional Encoding} (học trực tiếp bảng tham số $P_{\text{learn}} \in \mathbb{R}^{L_{\max} \times d_{\text{model}}}$), hai phương pháp cho chất lượng tương đương trong dải độ dài đã thấy, nhưng \emph{Sinusoidal PE} không tốn tham số huấn luyện và có khả năng \emph{extrapolate} cho các chuỗi dài hơn độ dài gặp lúc huấn luyện.
 
 \subsubsection{Scaled Dot-Product Attention}
 
@@ -402,7 +402,7 @@ Hàm \emph{Attention} ánh xạ một \emph{Query} và tập các cặp \emph{Ke
 \end{equation}
 với $\operatorname{softmax}$ chuẩn hóa theo từng hàng. So với \emph{Additive Attention}, \emph{Dot-Product Attention} có cùng độ phức tạp lý thuyết nhưng nhanh và tiết kiệm bộ nhớ hơn trong thực tế nhờ tận dụng phép nhân ma trận tối ưu.
 
-Với một truy vấn $q \in \mathbb{R}^{d_k}$ và các khóa $k_1, \dots, k_{L_k} \in \mathbb{R}^{d_k}$, nếu các thành phần của $q, k_j$ độc lập có kỳ vọng $0$ và phương sai $1$, thì mỗi điểm số $z_j = q^\top k_j$ có $\operatorname{Var}(z_j) = d_k$. Khi $d_k$ lớn, độ lệch chuẩn tăng theo $\sqrt{d_k}$ đẩy phân phối $a = \operatorname{softmax}(z)$ (với $z = [z_1, \dots, z_{L_k}]^\top \in \mathbb{R}^{L_k}$) vào vùng bão hòa dạng \emph{one-hot}, khiến các phần tử của \emph{Jacobian} $\frac{\partial a_i}{\partial z_j} = a_i(\delta_{ij} - a_j) \to 0$ ($\delta_{ij}$ là \emph{Kronecker delta}), gây \emph{vanishing gradient}. Việc chia cho $\sqrt{d_k}$ khôi phục $\operatorname{Var}(z_j / \sqrt{d_k}) = 1$, giữ hàm \emph{softmax} trong vùng có gradient ổn định.
+Với một \emph{query} $q \in \mathbb{R}^{d_k}$ và các \emph{key} $k_1, \dots, k_{L_k} \in \mathbb{R}^{d_k}$, nếu các thành phần của $q, k_j$ độc lập có kỳ vọng $0$ và phương sai $1$, thì mỗi điểm số $z_j = q^\top k_j$ có $\operatorname{Var}(z_j) = d_k$. Khi $d_k$ lớn, độ lệch chuẩn tăng theo $\sqrt{d_k}$ đẩy phân phối $a = \operatorname{softmax}(z)$ (với $z = [z_1, \dots, z_{L_k}]^\top \in \mathbb{R}^{L_k}$) vào vùng bão hòa dạng \emph{one-hot}, khiến các phần tử của \emph{Jacobian} $\frac{\partial a_i}{\partial z_j} = a_i(\delta_{ij} - a_j) \to 0$ ($\delta_{ij}$ là \emph{Kronecker delta}), gây \emph{vanishing gradient}. Việc chia cho $\sqrt{d_k}$ khôi phục $\operatorname{Var}(z_j / \sqrt{d_k}) = 1$, giữ hàm \emph{softmax} trong vùng có gradient ổn định.
 
 \begin{figure}[htb]
     \centering
@@ -432,13 +432,13 @@ Thay vì thực hiện một phép \emph{Attention} duy nhất trên $\mathbb{R}
     \operatorname{head}_i &= \operatorname{Attention}\!\left(Q W_i^Q,\, K W_i^K,\, V W_i^V\right), \quad i = 1, \dots, h,
 \end{aligned}
 \end{equation}
-với $W_i^Q, W_i^K \in \mathbb{R}^{d_{\text{model}} \times d_k}$, $W_i^V \in \mathbb{R}^{d_{\text{model}} \times d_v}$ và $W^O \in \mathbb{R}^{h d_v \times d_{\text{model}}}$. Trong cấu hình gốc, $h = 8$ và $d_k = d_v = 64$. Vì $h d_k = h d_v = d_{\text{model}}$, tổng số tham số trọng số ($4 d_{\text{model}}^2$) và chi phí nhân ma trận ($8 L d_{\text{model}}^2 + 4 L^2 d_{\text{model}}$ FLOPs cho \emph{Self-Attention} độ dài $L$) giữ nguyên so với \emph{Single-Head Attention} đầy đủ chiều, nên tổng chi phí tính toán gần như không đổi (phần tăng nhẹ $O(h L^2)$ chỉ nằm ở phép $\operatorname{softmax}$). Việc tách nhiều head khắc phục hiện tượng suy giảm độ phân giải do lấy trung bình ở một head đơn, cho phép mô hình đồng thời \emph{attend} tới thông tin từ nhiều không gian con biểu diễn tại các vị trí khác nhau.
+với $W_i^Q, W_i^K \in \mathbb{R}^{d_{\text{model}} \times d_k}$, $W_i^V \in \mathbb{R}^{d_{\text{model}} \times d_v}$ và $W^O \in \mathbb{R}^{h d_v \times d_{\text{model}}}$. Trong cấu hình gốc, $h = 8$ và $d_k = d_v = 64$. Vì $h d_k = h d_v = d_{\text{model}}$, tổng số tham số ($4 d_{\text{model}}^2$) và chi phí nhân ma trận ($8 L d_{\text{model}}^2 + 4 L^2 d_{\text{model}}$ FLOPs cho \emph{Self-Attention} độ dài $L$) giữ nguyên so với \emph{Single-Head Attention} đầy đủ chiều, nên tổng chi phí tính toán gần như không đổi (phần tăng nhẹ $O(h L^2)$ chỉ nằm ở phép $\operatorname{softmax}$). Việc tách nhiều head tránh tình trạng trung bình hóa trong một head đơn làm mờ các quan hệ ngữ cảnh khác nhau, cho phép mô hình đồng thời \emph{attend} tới thông tin từ nhiều không gian con biểu diễn tại các vị trí khác nhau.
 
-Transformer sử dụng \emph{Multi-Head Attention} theo ba cách: (i)~\emph{Encoder Self-Attention} ($Q, K, V$ đều từ tầng Encoder trước đó), (ii)~\emph{Decoder Masked Self-Attention} ($Q, K, V$ từ tầng Decoder trước đó, chỉ truy cập tới vị trí hiện tại), và (iii)~\emph{Encoder--Decoder Cross-Attention} ($Q$ từ Decoder, còn $K, V$ từ đầu ra Encoder $Z$) cho phép mọi vị trí đích căn chỉnh với toàn bộ câu nguồn.
+Transformer sử dụng \emph{Multi-Head Attention} theo ba cách: (i)~\emph{Encoder Self-Attention} ($Q, K, V$ đều từ tầng Encoder trước đó), (ii)~\emph{Decoder Masked Self-Attention} ($Q, K, V$ từ tầng Decoder trước đó, chỉ truy cập tới vị trí hiện tại), và (iii)~\emph{Encoder--Decoder Cross-Attention} ($Q$ từ Decoder, còn $K, V$ từ đầu ra Encoder $Z$) cho phép mọi vị trí đích \emph{attend} tới toàn bộ câu nguồn.
 
 \subsubsection{Padding Mask và Causal Mask}
 
-Để chặn các kết nối bất hợp lệ trong \emph{Scaled Dot-Product Attention}, ma trận mặt nạ $M \in \{0, -\infty\}^{L_q \times L_k}$ được cộng trực tiếp vào điểm số \textbf{trước} hàm $\operatorname{softmax}$:
+Để chặn các kết nối bất hợp lệ trong \emph{Scaled Dot-Product Attention}, ma trận \emph{attention mask} $M \in \{0, -\infty\}^{L_q \times L_k}$ được cộng trực tiếp vào điểm số \textbf{trước} hàm $\operatorname{softmax}$:
 \begin{equation}
     A = \operatorname{softmax}\!\left(\frac{Q K^\top}{\sqrt{d_k}} + M\right), \qquad
     M_{ij} = \begin{cases}
@@ -446,18 +446,18 @@ Transformer sử dụng \emph{Multi-Head Attention} theo ba cách: (i)~\emph{Enc
         -\infty & \text{nếu vị trí } i \text{ không được phép attend } j.
     \end{cases}
 \end{equation}
-Giá trị $-\infty$ khiến $\exp(S_{ij} - \infty) = 0$, triệt tiêu tuyệt đối trọng số $A_{ij} = 0$. Hai loại mặt nạ cốt lõi gồm:
+Giá trị $-\infty$ khiến $\exp(S_{ij} - \infty) = 0$, triệt tiêu tuyệt đối trọng số $A_{ij} = 0$. Hai loại \emph{mask} chính gồm:
 \begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
-    \item \textbf{Padding Mask ($M^{\text{pad}}$):} Gán $M^{\text{pad}}_{ij} = -\infty$ tại các vị trí đệm \texttt{<PAD>} khi gom các câu khác độ dài vào cùng batch, đảm bảo token đệm không ảnh hưởng tới biểu diễn của các token hợp lệ.
-    \item \textbf{Causal (Look-ahead) Mask ($M^{\text{causal}}$):} Ma trận tam giác dưới với $M^{\text{causal}}_{ij} = 0$ nếu $j \le i$ và $-\infty$ nếu $j > i$. Kết hợp với việc dịch phải chuỗi đích một vị trí trong \emph{Decoder Self-Attention}, mặt nạ này chặn luồng thông tin từ phải sang trái (\emph{leftward information flow}), bảo toàn tính \emph{autoregressive} $P(y_i \mid y_{<i}, x)$ ngay cả khi huấn luyện song song toàn bộ chuỗi đích.
+    \item \textbf{Padding Mask ($M^{\text{pad}}$):} Gán $M^{\text{pad}}_{ij} = -\infty$ tại các \emph{padding token} \texttt{<PAD>} khi gom các câu khác độ dài vào cùng batch, đảm bảo các vị trí \emph{padding} không ảnh hưởng tới biểu diễn của các token hợp lệ.
+    \item \textbf{Causal (Look-ahead) Mask ($M^{\text{causal}}$):} Ma trận tam giác dưới với $M^{\text{causal}}_{ij} = 0$ nếu $j \le i$ và $-\infty$ nếu $j > i$. Kết hợp với việc \emph{shift right} chuỗi đích trong \emph{Decoder Self-Attention}, \emph{mask} này chặn \emph{leftward information flow}, bảo toàn tính \emph{autoregressive} $P(y_i \mid y_{<i}, x)$ ngay cả khi huấn luyện song song toàn bộ chuỗi đích.
 \end{itemize}
-Trong đó, \emph{Encoder Self-Attention} và \emph{Cross-Attention} chỉ dùng \emph{Source Padding Mask} $M^{\text{pad}}_{\text{src}}$, còn \emph{Decoder Masked Self-Attention} kết hợp đồng thời cả hai mặt nạ $M^{\text{tgt}} = M^{\text{pad}}_{\text{tgt}} + M^{\text{causal}}$.
+Trong đó, \emph{Encoder Self-Attention} và \emph{Cross-Attention} chỉ dùng \emph{Source Padding Mask} $M^{\text{pad}}_{\text{src}}$, còn \emph{Decoder Masked Self-Attention} kết hợp cả hai \emph{mask} $M^{\text{tgt}} = M^{\text{pad}}_{\text{tgt}} + M^{\text{causal}}$.
 
 \subsubsection{Residual Connection, Layer Normalization và Position-wise FFN}
 \label{subsubsec:res_ln_ffn}
 
 \paragraph{Residual Connection.}
-Bao quanh mỗi \emph{sub-layer} $\mathcal{F}_\ell(\cdot)$ (kèm \emph{Dropout}) là một kết nối phần dư (\emph{Residual Connection}) cộng trực tiếp đầu vào với đầu ra: $y_\ell = x_\ell + \mathcal{F}_\ell(x_\ell)$. Thay vì học trực tiếp ánh xạ mong muốn $\mathcal{H}_\ell(x_\ell)$, mỗi \emph{sub-layer} chỉ cần học phần dư hiệu chỉnh $\mathcal{F}_\ell(x_\ell) = \mathcal{H}_\ell(x_\ell) - x_\ell$. Nhánh đồng nhất (\emph{identity shortcut}) tạo đạo hàm $\frac{\partial y_\ell}{\partial x_\ell} = I + \frac{\partial \mathcal{F}_\ell(x_\ell)}{\partial x_\ell}$, giúp tín hiệu và gradient lan truyền trực tiếp qua nhiều tầng xếp chồng sâu, hạn chế suy hao (\emph{vanishing gradient}). Phép cộng này cũng giải thích vì sao mọi \emph{sub-layer} và lớp \emph{Embedding} đều duy trì chung kích thước $d_{\text{model}}$.
+Bao quanh mỗi \emph{sub-layer} $\mathcal{F}_\ell(\cdot)$ (kèm \emph{Dropout}) là một \emph{Residual Connection} cộng trực tiếp đầu vào với đầu ra: $y_\ell = x_\ell + \mathcal{F}_\ell(x_\ell)$. Thay vì học trực tiếp ánh xạ mong muốn $\mathcal{H}_\ell(x_\ell)$, mỗi \emph{sub-layer} chỉ cần học phần \emph{residual} $\mathcal{F}_\ell(x_\ell) = \mathcal{H}_\ell(x_\ell) - x_\ell$. Nhánh \emph{identity shortcut} tạo đạo hàm $\frac{\partial y_\ell}{\partial x_\ell} = I + \frac{\partial \mathcal{F}_\ell(x_\ell)}{\partial x_\ell}$, giúp tín hiệu và gradient lan truyền trực tiếp qua nhiều tầng xếp chồng sâu, hạn chế \emph{vanishing gradient}. Phép cộng này cũng giải thích vì sao mọi \emph{sub-layer} và lớp \emph{Embedding} đều duy trì chung kích thước $d_{\text{model}}$.
 
 \paragraph{Layer Normalization (LN).}
 Với mỗi vector biểu diễn token $x \in \mathbb{R}^{d_{\text{model}}}$, \emph{Layer Normalization} chuẩn hóa độc lập theo chiều đặc trưng $d_{\text{model}}$:
@@ -466,7 +466,7 @@ Với mỗi vector biểu diễn token $x \in \mathbb{R}^{d_{\text{model}}}$, \e
     \mu = \frac{1}{d_{\text{model}}} \sum_{j=1}^{d_{\text{model}}} x_j, \qquad
     \sigma^2 = \frac{1}{d_{\text{model}}} \sum_{j=1}^{d_{\text{model}}} (x_j - \mu)^2,
 \end{equation}
-với $\gamma, \beta \in \mathbb{R}^{d_{\text{model}}}$ là tham số co giãn và dịch chuyển học được, còn $\varepsilon > 0$ là hằng số nhỏ đảm bảo ổn định số học.
+với $\gamma, \beta \in \mathbb{R}^{d_{\text{model}}}$ là các tham số \emph{scale} và \emph{shift} học được, còn $\varepsilon > 0$ là hằng số nhỏ đảm bảo ổn định số học.
 
 \paragraph{Pre-Norm và Post-Norm theo đường truyền Gradient.}
 Xét chuỗi gồm $M$ \emph{sub-layer} kết hợp \emph{Residual Connection} và $\operatorname{LN}$. Kiến trúc gốc (Hình~\ref{fig:transformer_architecture}) dùng \textbf{Post-Norm}, trong khi biến thể \textbf{Pre-Norm} đưa $\operatorname{LN}$ vào trước $\mathcal{F}_\ell$ (và đặt thêm một lớp $\operatorname{LN}$ cuối cùng ở đỉnh Encoder/Decoder để chuẩn hóa đầu ra $x_M$):
@@ -480,14 +480,14 @@ Với \textbf{Pre-Norm}, biểu diễn tích lũy $x_M = x_0 + \sum_{\ell=0}^{M-
     \frac{\partial \mathcal{L}}{\partial x_0}
     = \frac{\partial \mathcal{L}}{\partial x_M} \left( I + \sum_{\ell=0}^{M-1} \frac{\partial \mathcal{F}_\ell(\operatorname{LN}(x_\ell))}{\partial x_0} \right),
 \end{equation}
-nhờ số hạng đơn vị $I$ nên chuẩn gradient ổn định ngay tại khởi tạo, hội tụ nhanh và ít phụ thuộc \emph{warmup}. Ngược lại, ở \textbf{Post-Norm}, đường nối tắt đi xuyên qua chuỗi \emph{Jacobian} $J_{\operatorname{LN}}(u)$ có chuẩn tỷ lệ $O(\sqrt{d_{\text{model}}}/\|u\|_2)$, khiến độ lớn gradient mất cân đối giữa các tầng gần đầu ra (gradient lớn) và các tầng sâu gần đầu vào (gradient suy giảm theo chiều sâu) lúc khởi tạo, đòi hỏi giai đoạn \emph{learning rate warmup} chặt chẽ để tránh phân kỳ.
+nhờ số hạng đơn vị $I$ nên chuẩn gradient ổn định ngay tại khởi tạo, hội tụ nhanh và ít phụ thuộc \emph{warmup}. Ngược lại, ở \textbf{Post-Norm}, nhánh \emph{residual} đi qua chuỗi \emph{Jacobian} $J_{\operatorname{LN}}(u)$ có chuẩn tỷ lệ $O(\sqrt{d_{\text{model}}}/\|u\|_2)$, khiến độ lớn gradient mất cân đối giữa các tầng gần đầu ra (gradient lớn) và các tầng sâu gần đầu vào (gradient suy giảm theo chiều sâu) lúc khởi tạo, đòi hỏi giai đoạn \emph{learning rate warmup} chặt chẽ để tránh phân kỳ.
 
 \paragraph{Position-wise Feed-Forward Network (FFN).}
 Mỗi lớp Encoder và Decoder đều chứa một mạng \emph{Feed-Forward} hai tầng với bộ tham số riêng theo từng lớp, áp dụng độc lập và đồng nhất lên mọi vị trí token $x \in \mathbb{R}^{d_{\text{model}}}$:
 \begin{equation}
     \operatorname{FFN}(x) = \max\!\left(0,\, x W_1 + b_1\right) W_2 + b_2,
 \end{equation}
-với $W_1 \in \mathbb{R}^{d_{\text{model}} \times d_{\text{ff}}}$, $b_1 \in \mathbb{R}^{d_{\text{ff}}}$, $W_2 \in \mathbb{R}^{d_{\text{ff}} \times d_{\text{model}}}$, $b_2 \in \mathbb{R}^{d_{\text{model}}}$ và chiều lớp ẩn mở rộng $d_{\text{ff}} = 4 d_{\text{model}}$ ($512 \to 2048 \to 512$ trong cấu hình gốc), tương đương hai phép tích chập 1D có \emph{kernel size} bằng $1$. Trong khi \emph{Multi-Head Attention} chỉ trộn thông tin \emph{giữa các vị trí} bằng tổ hợp tuyến tính trên $V$, \emph{Position-wise FFN} bổ sung phép biến đổi \emph{phi tuyến theo từng vị trí} trong không gian chiều cao $4 d_{\text{model}}$ để tăng năng lực biểu diễn cho từng token.
+với $W_1 \in \mathbb{R}^{d_{\text{model}} \times d_{\text{ff}}}$, $b_1 \in \mathbb{R}^{d_{\text{ff}}}$, $W_2 \in \mathbb{R}^{d_{\text{ff}} \times d_{\text{model}}}$, $b_2 \in \mathbb{R}^{d_{\text{model}}}$ và chiều lớp ẩn mở rộng $d_{\text{ff}} = 4 d_{\text{model}}$ ($512 \to 2048 \to 512$ trong cấu hình gốc), tương đương hai lớp \emph{1D convolution} có \emph{kernel size} bằng $1$. Trong khi \emph{Multi-Head Attention} chỉ trộn thông tin \emph{giữa các vị trí} bằng tổ hợp tuyến tính trên $V$, \emph{Position-wise FFN} bổ sung phép biến đổi \emph{phi tuyến theo từng vị trí} trong không gian chiều cao $4 d_{\text{model}}$ để tăng năng lực biểu diễn cho từng token.
 
 \subsection{Phân tích độ phức tạp: LSTM, LSTM + Attention và Transformer}
 \label{subsec:complexity}
@@ -513,14 +513,14 @@ Xét bài toán dịch chuỗi nguồn và đích có độ dài cỡ $n$, chi�
 \end{table}
 
 \paragraph{Chi phí tính toán và ngưỡng $n$ so với $d$.}
-Mỗi \emph{timestep} trong LSTM thuần thực hiện các phép nhân ma trận cỡ $O(d^2)$ qua bốn cổng, tạo tổng chi phí $O(n d^2)$. Khi thêm \emph{Global Attention}, Decoder chịu thêm $O(n^2 d)$ để tính \emph{alignment} trên toàn chuỗi nguồn, thành $O(n d^2 + n^2 d)$. Ở Transformer, phần tương tác cặp đôi $QK^\top, AV$ của \emph{Self-Attention} tốn $O(n^2 d)$, còn các phép \emph{linear projection} và FFN đóng góp $O(n d^2)$ (tổng quát với câu nguồn dài $n$, câu đích dài $m$: Encoder tốn $O(n^2 d + n d^2)$ và Decoder tốn $O(m^2 d + m n d + (m+n) d^2)$). So sánh trực tiếp bậc chi phí giữa tương tác \emph{Self-Attention} ($n^2 d$) và tầng \emph{Recurrent} ($n d^2$):
+Mỗi \emph{timestep} trong LSTM thuần thực hiện các phép nhân ma trận cỡ $O(d^2)$ qua bốn cổng, tạo tổng chi phí $O(n d^2)$. Khi thêm \emph{Global Attention}, Decoder chịu thêm $O(n^2 d)$ để tính \emph{alignment} trên toàn chuỗi nguồn, thành $O(n d^2 + n^2 d)$. Ở Transformer, phép tính $QK^\top$ và $AV$ trong \emph{Self-Attention} tốn $O(n^2 d)$, còn các phép \emph{linear projection} và FFN đóng góp $O(n d^2)$ (tổng quát với câu nguồn dài $n$, câu đích dài $m$: Encoder tốn $O(n^2 d + n d^2)$ và Decoder tốn $O(m^2 d + m n d + (m+n) d^2)$). So sánh trực tiếp bậc chi phí giữa tương tác \emph{Self-Attention} ($n^2 d$) và tầng \emph{Recurrent} ($n d^2$):
 \begin{equation}
     \frac{n^2 d}{n d^2} = \frac{n}{d}.
 \end{equation}
-Ở chế độ câu ngắn ($n \ll d$), hạng tử $O(n^2 d)$ rất nhỏ so với $O(n d^2)$: riêng phép tương tác \emph{Self-Attention} nhẹ hơn tầng \emph{Recurrent}, còn toàn lớp Transformer quy về cùng bậc $O(n d^2)$ với LSTM nhưng vượt trội tốc độ nhờ tính song song. Ngược lại, với chuỗi rất dài ($n \gg d$), hạng tử $O(n^2 d)$ chi phối; khi đó có thể giới hạn \emph{Attention} trong cửa sổ lân cận kích thước $r$ (\emph{Restricted Self-Attention} / \emph{Local Attention}) để giảm về $O(r n d)$, đổi lại \emph{Max Path Length} tăng lên $O(n/r)$.
+Khi chuỗi ngắn ($n \ll d$), hạng tử $O(n^2 d)$ rất nhỏ so với $O(n d^2)$: riêng phép tính \emph{Self-Attention} nhẹ hơn tầng \emph{Recurrent}, còn toàn lớp Transformer quy về cùng bậc $O(n d^2)$ với LSTM nhưng nhanh hơn rõ rệt nhờ tính song song. Ngược lại, với chuỗi rất dài ($n \gg d$), hạng tử $O(n^2 d)$ chi phối; khi đó có thể giới hạn \emph{Attention} trong cửa sổ lân cận kích thước $r$ (\emph{Restricted Self-Attention} / \emph{Local Attention}) để giảm về $O(r n d)$, đổi lại \emph{Max Path Length} tăng lên $O(n/r)$.
 
 \paragraph{Khả năng song song hóa và \emph{long-range dependencies}.}
-Cả LSTM thuần và LSTM + \emph{Global Attention} đều bị ràng buộc cập nhật \emph{hidden state} $h_t = f(h_{t-1}, x_t)$ nên cần $O(n)$ \emph{Sequential Operations}, không thể song song hóa theo chiều dài chuỗi trong cùng một mẫu. Về khoảng cách truyền tín hiệu, LSTM thuần có \emph{Max Path Length} là $O(n)$ (ngay cả khi đảo ngược câu nguồn để giảm \emph{minimal time lag} giữa phần đầu hai câu, khoảng cách tối đa vẫn là $O(n)$); \emph{Global Attention} rút đường truyền nguồn--đích về $O(1)$ nhưng vẫn giữ $O(n)$ bên trong Encoder và Decoder. Trái lại, Transformer tính toàn bộ bằng nhân ma trận song song với $O(1)$ \emph{Sequential Operations} (ngay cả ở Decoder nhờ \emph{Causal Mask}) và nối trực tiếp mọi cặp token với \emph{Max Path Length} $O(1)$, tối ưu cho cả tốc độ huấn luyện lẫn việc học \emph{long-range dependencies}.
+Cả LSTM thuần và LSTM + \emph{Global Attention} đều phải cập nhật tuần tự \emph{hidden state} $h_t = f(h_{t-1}, x_t)$ nên cần $O(n)$ \emph{Sequential Operations}, không thể song song hóa theo chiều dài chuỗi trong cùng một mẫu. Về khoảng cách truyền tín hiệu, LSTM thuần có \emph{Max Path Length} là $O(n)$ (ngay cả khi đảo ngược câu nguồn để giảm \emph{minimal time lag} giữa phần đầu hai câu, khoảng cách tối đa vẫn là $O(n)$); \emph{Global Attention} rút ngắn \emph{Max Path Length} giữa nguồn và đích về $O(1)$ nhưng vẫn giữ $O(n)$ bên trong Encoder và Decoder. Trái lại, Transformer tính toàn bộ bằng nhân ma trận song song với $O(1)$ \emph{Sequential Operations} (ngay cả ở Decoder nhờ \emph{Causal Mask}) và nối trực tiếp mọi cặp token với \emph{Max Path Length} $O(1)$, tối ưu cho cả tốc độ huấn luyện lẫn việc học \emph{long-range dependencies}.
 
 \paragraph{Bộ nhớ huấn luyện và \emph{Autoregressive Inference}.}
 Ưu thế song song hóa của Transformer đi kèm hai đánh đổi so với họ LSTM:

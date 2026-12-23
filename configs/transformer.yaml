@@ -32,7 +32,7 @@ model:
   num_encoder_layers: 3
   num_decoder_layers: 3
   d_ff: 1024
-  dropout: 0.15
+  dropout: 0.3
   max_seq_len: 64
   pe_type: sinusoidal  # sinusoidal | learned | none (cho ablation study)
   pre_norm: true       # true (Pre-Norm, hội tụ ổn định) | false (Post-Norm gốc)
@@ -57,7 +57,8 @@ optimizer:
 
 scheduler:
   name: noam
-  warmup_steps: 2000
+  warmup_steps: 1000
+  factor: 0.5
 
 evaluation:
   max_decode_len: 64
