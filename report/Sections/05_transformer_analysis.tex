@@ -1,33 +1,171 @@
-% ===== Section 5: Phân tích chuyên sâu kiến trúc Transformer và Ablation Study =====
+% ===== Section 5: Phân tích thực nghiệm các thành phần của Transformer =====
 
-\section{Phân tích chuyên sâu kiến trúc Transformer và Ablation Study}
+\section{Phân tích thực nghiệm các thành phần của Transformer}
 \label{sec:transformer_analysis}
 
-\subsection{Trực quan hóa Sinusoidal Positional Encoding}
-\label{subsec:vis_pe}
-\leavevmode
-% - Biểu đồ transformer_positional_encoding.png
-% - Phân tích phổ tần số sin/cos và tính đối xứng giảm dần của Cosine Similarity theo |i - j|
-
-\subsection{Trực quan hóa cơ chế Attention}
+\subsection{Trực quan hóa cơ chế Attention và đối chiếu Alignment}
 \label{subsec:vis_attention}
-\leavevmode
-% - Encoder Self-Attention (transformer_encoder_self_attention.png)
-% - Decoder Cross-Attention (transformer_cross_attention.png) đối chiếu với lstm_attn_attention_heatmap.png
-% - Multi-Head Attention Grid (transformer_multihead_attention.png): phân công vai trò giữa 8 heads
 
+Để quan sát cách Transformer nắm bắt ngữ cảnh và căn gióng nguồn--đích, ta trích xuất trọng số \emph{Attention} ở tầng cuối cùng (Layer~3) bằng \emph{Greedy Decoding} (khác với \emph{Beam Search} $B=4$ ở Mục~\ref{sec:experiments}) trên câu mẫu đầu tiên của tập test:
+\begin{quote}
+    \small
+    \textbf{Source (EN):} \emph{a man in an orange hat starring at something .} \\
+    \textbf{Reference (DE):} \emph{Ein Mann mit einem orangefarbenen Hut , der etwas anstarrt .} \\
+    \textbf{Transformer:} \emph{Ein Mann mit einem orangefarbenen Hut starrt auf etwas .} \\
+    \textbf{LSTM + Attn:} \emph{Ein Mann mit einem orangefarbenen Hut starrt etwas an .}
+\end{quote}
+Câu mẫu này có trật tự từ EN--DE gần như đơn điệu (\emph{monotonic}), thuận tiện để đối chiếu trực diện độ sắc nét của \emph{Alignment} và vai trò từng head.
+
+\paragraph{Encoder Self-Attention.}
+Hình~\ref{fig:enc_self_attn} biểu diễn ma trận \emph{Encoder Self-Attention} trung bình qua $8$ heads ở Layer~3 (thang màu tự co giãn theo cực đại $\approx 0.38$). Các trọng số cao gom nhóm rõ theo cấu trúc cụm từ của câu tiếng Anh:
+\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{Liên kết nội bộ cụm danh từ:} \texttt{man} chú ý mạnh vào mạo từ \texttt{a}; giới từ \texttt{in} nối chủ ngữ (\texttt{a}, \texttt{man}) với danh từ bổ ngữ (\texttt{hat}); các token \texttt{an}, \texttt{orange}, \texttt{hat} tương tác chéo chặt chẽ để tổng hợp ngữ cảnh cho cụm \emph{``in an orange hat''}.
+    \item \textbf{Liên kết cụm động từ và chủ ngữ:} \texttt{starring} kết nối về danh từ đứng trước (\texttt{hat}), trong khi \texttt{at} và \texttt{something} tập trung vào \texttt{starring} để hoàn chỉnh cụm vị ngữ \emph{``starring at something''}.
+    \item \textbf{Token biên tổng hợp ngữ cảnh vị ngữ:} Các ký hiệu \texttt{<SOS>}, \texttt{.} và \texttt{<EOS>} đều dồn phần lớn trọng số ($0.64$--$0.74$) về vùng vị ngữ chính (\texttt{starring}, \texttt{at}, \texttt{something}), cho thấy chúng có xu hướng tổng hợp thông tin hành động trung tâm của câu.
+\end{itemize}
+
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=0.52\linewidth]{Graphics/transformer_encoder_self_attention.png}
+    \caption{Ma trận \emph{Encoder Self-Attention} của Transformer (Layer~3, trung bình $8$ heads) trên câu mẫu tập test.}
+    \label{fig:enc_self_attn}
+\end{figure}
+
+\paragraph{Decoder Cross-Attention và đối chiếu với LSTM + Attention.}
+Hình~\ref{fig:cross_vs_lstm_attn} đặt cạnh nhau ma trận \emph{Cross-Attention} của Transformer (trung bình $8$ heads, Layer~3) và ma trận \emph{Luong Global Attention} của LSTM + Attention trên cùng câu nguồn.
+
+\begin{figure}[!htb]
+    \centering
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{Graphics/transformer_cross_attention.png}
+        \caption{Transformer Decoder Cross-Attention (Layer~3)}
+        \label{fig:trans_cross_attn}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{Graphics/lstm_attn_attention_heatmap.png}
+        \caption{LSTM + Luong Global Attention}
+        \label{fig:lstm_attn_heatmap}
+    \end{subfigure}
+    \caption{Đối chiếu bản đồ \emph{Alignment} giữa Transformer Cross-Attention và LSTM + Attention trên cùng câu nguồn tiếng Anh.}
+    \label{fig:cross_vs_lstm_attn}
+\end{figure}
+
+Mặc dù cả hai mô hình đều dịch đúng nghĩa (LSTM + Attention thậm chí sinh động từ tách tiếng Đức \emph{starrt \dots\ an} khá tự nhiên), bản đồ trọng số cho thấy hai khác biệt rõ rệt:
+\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{Độ sắc nét của Alignment:} Transformer (Hình~\ref{fig:cross_vs_lstm_attn}a) duy trì đường chéo căn gióng gọn gàng từ đầu đến cuối câu: \texttt{Ein} $\to$ \{\texttt{a}, \texttt{man}\}, \texttt{Mann} $\to$ \texttt{man}, \texttt{mit} $\to$ \texttt{in}, \texttt{einem} $\to$ \{\texttt{orange}, \texttt{hat}\}, \texttt{orangefarbenen} $\to$ \texttt{orange}, \texttt{Hut} $\to$ \texttt{hat}, \texttt{starrt} $\to$ \texttt{starring}, \texttt{auf} $\to$ \{\texttt{something}, \texttt{at}\} (nhìn trước sang tân ngữ \texttt{something} với trọng số $0.76$), \texttt{etwas} $\to$ \texttt{something} và dấu chấm \texttt{.} chủ yếu tập trung vào \{\texttt{<EOS>}, \texttt{.}\} (tổng $0.62$).
+    \item \textbf{Hiện tượng dồn trọng số về \texttt{<SOS>} ở LSTM + Attention:} Ở Hình~\ref{fig:cross_vs_lstm_attn}b, khi sinh giới từ \texttt{mit}, trọng số bị lệch sang \texttt{hat} thay vì \texttt{in}; đáng chú ý hơn, ở hai bước cuối (\texttt{an} và \texttt{.}), phần lớn trọng số ($\approx 0.65$--$0.75$) bị kéo về token \texttt{<SOS>} ở đầu câu. Vì Encoder LSTM một chiều không căn gióng trực tiếp được các token chức năng/kết thúc cuối câu (tiểu từ tách \texttt{an} không có từ nguồn đơn lẻ tương ứng) trong khi Decoder đã giữ ngữ cảnh qua trạng thái hồi quy, phép \emph{softmax} đẩy trọng số dư về token biên cố định \texttt{<SOS>} (cơ chế \emph{null alignment} / \emph{attention sink}).
+\end{itemize}
+
+\paragraph{Phân công vai trò trong Multi-Head Attention.}
+Hình~\ref{fig:multihead_grid} tách riêng bản đồ \emph{Decoder Cross-Attention} ở Layer~3 của từng head ($8$ heads) để quan sát sự khác biệt giữa các không gian con biểu diễn.
+
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=0.66\linewidth]{Graphics/transformer_multihead_attention.png}
+    \caption{Trọng số \emph{Decoder Cross-Attention} ở Layer~3 tách riêng theo từng head ($8$ heads).}
+    \label{fig:multihead_grid}
+\end{figure}
+
+Dù cùng chia sẻ khung căn gióng đường chéo ở tầng cuối, các head phân hóa thành những vai trò bổ trợ rõ rệt:
+\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{Căn gióng từ vựng trực tiếp (1--1):} Head~4, 5, 6 và 7 tập trung sắc nét vào cặp từ nguồn--đích tương ứng (\texttt{Ein} $\to$ \texttt{a}, \texttt{Mann} $\to$ \texttt{man}, \texttt{orangefarbenen} $\to$ \texttt{orange}, \texttt{Hut} $\to$ \texttt{hat}).
+    \item \textbf{Nhìn trước ngữ pháp (\emph{look-ahead}) để hòa hợp giống--cách:} Trong tiếng Đức, dạng mạo từ (\texttt{Ein}, \texttt{einem}) phụ thuộc trực tiếp vào giống và cách của danh từ đứng sau. Trên Hình~\ref{fig:multihead_grid}, Head~1, 2 và 8 khi sinh \texttt{Ein} nhìn thẳng sang \texttt{man}; tương tự, khi sinh \texttt{einem}, Head~1, 4, 8 nhìn trước vào danh từ \texttt{hat} trong khi Head~2, 5, 6, 7 nhìn vào tính từ \texttt{orange}.
+    \item \textbf{Ngữ cảnh cụm giới từ và phân phối mềm:} Khi sinh giới từ \texttt{mit}, Head~1, 3, 6, 7, 8 bám sát \texttt{in}, còn Head~2 hướng về \texttt{hat}, Head~4 hướng về \texttt{man} và Head~5 nhìn sang động từ \texttt{starring}. Tương tự, ở \texttt{auf}, Head~1 giữ liên kết trực tiếp với \texttt{at} ($0.35$) trong khi các head còn lại nhìn trước sang \texttt{something}. Riêng Head~3 duy trì phân phối mềm hơn, gắn mạo từ \texttt{einem} vào cả hai mạo từ bất định tiếng Anh \{\texttt{a}, \texttt{an}\} ($0.46$ và $0.44$).
+\end{itemize}
+Nhờ kết hợp song song nhiều góc nhìn như vậy, Transformer vừa căn gióng từ chính xác vừa khai thác được thông tin cú pháp lân cận mà không bị làm mờ như cơ chế một head duy nhất.
+
+\FloatBarrier
 \subsection{Ablation Study: Đánh giá tác động của từng thành phần}
 \label{subsec:ablation}
-% - Bảng outputs/ablation_transformer.csv, hình transformer_ablation.png và transformer_ablation_loss_curves.png
 
+Để định lượng đóng góp của từng thiết kế cốt lõi, ta giữ nguyên toàn bộ cấu hình huấn luyện (\emph{seed} $42$, $30$ epoch, \emph{effective batch size} $128$, \emph{Noam Scheduler}, \emph{Label Smoothing} $0.1$, \emph{Beam Search} $B = 4$) và lần lượt thay đổi đúng một yếu tố so với \textbf{Baseline} (\emph{Sinusoidal PE}, \emph{Pre-Norm}, $8$ heads, $3$ layers). Bảng~\ref{tab:ablation_summary}, Hình~\ref{fig:ablation_bar} và Hình~\ref{fig:ablation_loss} tổng hợp kết quả trên tập test \emph{Multi30k}.
+
+\begin{table}[!htb]
+    \centering
+    \caption{Kết quả \emph{Ablation Study} các biến thể kiến trúc Transformer trên tập test \emph{Multi30k} (Beam Search $B = 4$).}
+    \label{tab:ablation_summary}
+    \small
+    \setlength{\tabcolsep}{3.5pt}
+    \renewcommand{\arraystretch}{1.18}
+    \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xccccccc@{}}
+        \toprule
+        \textbf{Biến thể} & \textbf{Params} & \textbf{Best Ep.} & \textbf{Val Loss} & \textbf{PPL ($\downarrow$)} & \textbf{TokAcc (\%)} & \textbf{BLEU-4 ($\uparrow$)} & \textbf{$\Delta$ BLEU} \\
+        \midrule
+        \textbf{Baseline} (Sin., Pre-Norm, 8H) & $11{,}160{,}946$ & $26$ & $\mathbf{1.3893}$ & $\mathbf{4.18}$ & $\mathbf{71.11}$ & $\mathbf{38.35}$ & $0.00$ \\
+        Learned PE & $11{,}193{,}714$ & $26$ & $1.4367$ & $4.43$ & $69.14$ & $35.60$ & $-2.75$ \\
+        No PE & $11{,}160{,}946$ & $25$ & $1.6783$ & $5.60$ & $64.46$ & $28.99$ & $-9.36$ \\
+        Post-Norm & $11{,}159{,}922$ & $29$ & $1.4436$ & $4.39$ & $69.51$ & $35.82$ & $-2.53$ \\
+        1 Head & $11{,}160{,}946$ & $26$ & $1.4367$ & $4.31$ & $69.50$ & $36.40$ & $-1.95$ \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=0.88\linewidth]{Graphics/transformer_ablation.png}
+    \caption{So sánh Test BLEU-4 và Test Perplexity giữa Baseline và bốn biến thể \emph{Ablation Study}.}
+    \label{fig:ablation_bar}
+\end{figure}
+
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width=0.88\linewidth]{Graphics/transformer_ablation_loss_curves.png}
+    \caption{Đường cong \emph{Train Loss} và \emph{Validation Loss} qua $30$ epoch của các biến thể \emph{Ablation Study}.}
+    \label{fig:ablation_loss}
+\end{figure}
+
+Nhìn tổng thể, Baseline đạt kết quả cao nhất trên mọi chỉ số ($\text{BLEU-4} = 38.35$, $\text{PPL} = 4.18$, $\text{Token Accuracy} = 71.11\%$). Mức sụt giảm BLEU-4 theo thứ tự ảnh hưởng mạnh dần là: giảm còn $1$ head ($-1.95$) $<$ đổi sang Post-Norm ($-2.53$) $<$ đổi sang Learned PE ($-2.75$) $<$ loại bỏ hoàn toàn PE ($-9.36$).
+
+\FloatBarrier
 \subsubsection{Ảnh hưởng của Positional Encoding (Sinusoidal, Learned, None)}
-\leavevmode
-% - Phân tích pe_none (-9.54 BLEU-4) và pe_learned (-3.01 BLEU-4)
+\label{subsubsec:ablation_pe}
+
+Bảng~\ref{tab:ablation_pe_length} đối chiếu thêm BLEU-4 theo từng khoảng độ dài câu nguồn của ba biến thể mã hóa vị trí.
+
+\begin{table}[!htb]
+    \centering
+    \caption{So sánh BLEU-4 theo độ dài câu nguồn (EN) giữa ba biến thể \emph{Positional Encoding} trên tập test.}
+    \label{tab:ablation_pe_length}
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.16}
+    \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcccccc@{}}
+        \toprule
+        \textbf{Khoảng độ dài (EN)} & \textbf{Số câu ($n$)} & \textbf{Sinusoidal} & \textbf{Learned PE} & \textbf{$\Delta_{\text{Learn}-\text{Sin}}$} & \textbf{No PE} & \textbf{$\Delta_{\text{None}-\text{Sin}}$} \\
+        \midrule
+        $1$--$10$ & $283$ & $39.48$ & $\mathbf{39.70}$ & $+0.22$ & $35.47$ & $-4.01$ \\
+        $11$--$15$ & $494$ & $\mathbf{40.61}$ & $38.15$ & $-2.46$ & $31.54$ & $-9.07$ \\
+        $16$--$20$ & $167$ & $\mathbf{37.62}$ & $33.63$ & $-3.99$ & $23.62$ & $-14.00$ \\
+        $21$--$25$ & $40$ & $\mathbf{26.18}$ & $20.87$ & $-5.31$ & $15.53$ & $-10.65$ \\
+        $26$--$100$ (max $33$) & $16$ & $\mathbf{27.09}$ & $19.22$ & $-7.87$ & $15.03$ & $-12.06$ \\
+        \midrule
+        \textbf{Toàn bộ tập test} & $\mathbf{1{,}000}$ & $\mathbf{38.35}$ & $\mathbf{35.60}$ & $\mathbf{-2.75}$ & $\mathbf{28.99}$ & $\mathbf{-9.36}$ \\
+        \bottomrule
+    \end{tabular*}
+\end{table}
+
+\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{Loại bỏ PE (\texttt{pe\_none}, $-9.36$ BLEU-4):} Đây là biến thể giảm chất lượng nặng nhất: \emph{Perplexity} tăng vọt $33.8\%$ ($4.18 \to 5.60$) và \emph{Validation Loss} sớm chững quanh $1.68$ từ epoch~$15$ (Hình~\ref{fig:ablation_loss}). Kết quả kiểm chứng rõ tính chất \emph{Permutation Equivariance} ở Mục~\ref{subsec:transformer_architecture}: thiếu PE, Encoder không phân biệt được thứ tự từ. Mô hình vẫn giữ được $28.99$ BLEU-4 (chủ yếu ở câu ngắn $1$--$10$ token: $35.47$) nhờ \emph{Causal Mask} ở Decoder gián tiếp tạo cảm nhận vị trí cho câu đích cùng mẫu câu mô tả ảnh ngắn gọn của \emph{Multi30k}; nhưng trên câu dài ($16$--$100$ token), BLEU-4 sụt mạnh mất $10.65$--$14.00$ điểm.
+    \item \textbf{Learned PE (\texttt{pe\_learned}, $-2.75$ BLEU-4):} Dù bổ sung thêm $32{,}768$ tham số cho hai bảng vị trí Encoder và Decoder, \texttt{pe\_learned} vẫn kém \emph{Sinusoidal PE} ($35.60$ so với $38.35$; PPL $4.43$ so với $4.18$). Bảng~\ref{tab:ablation_pe_length} chỉ ra lý do rất trực quan: ở nhóm câu ngắn $1$--$10$ token (xuất hiện dày đặc trong tập train), \emph{Learned PE} ngang bằng và nhỉnh nhẹ ($39.70$ so với $39.48$); nhưng khi câu dài dần, khoảng cách tụt hậu nới rộng đều từ $-2.46$ ($11$--$15$), $-3.99$ ($16$--$20$), $-5.31$ ($21$--$25$) lên tới $-7.87$ ($26$--$100$). Do mỗi vị trí được học độc lập mà các câu dài trên $20$ token rất thưa trong $29{,}000$ câu của \emph{Multi30k}, \emph{Learned PE} kém tổng quát hóa ở đuôi câu so với \emph{Sinusoidal PE}.
+\end{itemize}
 
 \subsubsection{Ảnh hưởng của Multi-Head Attention (8 Heads vs 1 Head)}
-\leavevmode
-% - Phân tích heads_1 (-1.78 BLEU-4) với cùng số lượng tham số
+\label{subsubsec:ablation_heads}
 
-\subsubsection{So sánh Pre-Norm và Post-Norm}
-\leavevmode
-% - Phân tích đối chiếu: Post-Norm có PPL tốt hơn (4.19 vs 4.45) nhưng hội tụ chậm hơn và BLEU-4 thấp hơn (36.90 vs 37.80)
+Khi giảm từ $8$ heads xuống $1$ head, tổng số tham số giữ nguyên tuyệt đối ($11{,}160{,}946$ tham số), nhưng hiệu năng giảm nhất quán trên mọi chỉ số:
+\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{Giảm $-1.95$ BLEU-4:} \texttt{heads\_1} đạt $36.40$ BLEU-4 (PPL $4.31$, Token Accuracy $69.50\%$) so với $38.35$ của Baseline (PPL $4.18$, Token Accuracy $71.11\%$), với đường \emph{Validation Loss} luôn nằm cao hơn Baseline suốt $30$ epoch (Hình~\ref{fig:ablation_loss}).
+    \item \textbf{Đánh đổi biểu diễn và tốc độ:} Với một head duy nhất, mô hình chỉ có một phân phối trọng số cho mỗi từ đích nên phải gộp chung việc căn gióng từ vựng với việc lấy ngữ cảnh cú pháp xung quanh, làm mất lợi thế phân công vai trò như ở Hình~\ref{fig:multihead_grid}. Bù lại, bỏ thao tác tách/gộp $8$ heads giúp \texttt{heads\_1} huấn luyện nhanh hơn nhẹ ($7.89$ so với $8.23\text{ s/epoch}$, giảm $4.1\%$) và tốn ít \emph{Peak VRAM} hơn ($751.5$ so với $769.4\text{ MB}$).
+\end{itemize}
+
+\subsubsection{Ảnh hưởng của vị trí Layer Normalization (Pre-Norm vs Post-Norm)}
+\label{subsubsec:ablation_norm}
+
+Dựa trên Bảng~\ref{tab:ablation_summary} và Hình~\ref{fig:ablation_loss} cho thấy \textbf{Pre-Norm vượt trội Post-Norm trên cả tốc độ hội tụ lẫn chất lượng cuối cùng}:
+\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{Hội tụ chậm hơn rõ rệt:} Đường cong loss của Post-Norm (màu đỏ trên Hình~\ref{fig:ablation_loss}) tụt lại xa so với các biến thể Pre-Norm ngay từ đầu. Tại epoch~$5$ (ngay sau giai đoạn \emph{warmup}), \emph{Validation Loss} của Post-Norm là $2.7843$ so với $2.0284$ của Baseline (chênh $+0.7559$); tại epoch~$10$ vẫn còn cách biệt $1.9528$ so với $1.5601$. Phải đến epoch~$29$, Post-Norm mới đạt \emph{best epoch} (so với epoch~$26$ của Baseline) và đường \emph{Train Loss} vẫn đang giảm dốc hơn.
+    \item \textbf{Chất lượng thấp hơn trong cùng ngân sách $30$ epoch:} Trên tập test, Post-Norm đạt $35.82$ BLEU-4 ($-2.53$), PPL $4.39$ ($+0.21$) và Token Accuracy $69.51\%$ ($-1.60$ điểm phần trăm). Kết quả này phù hợp với nhận định ở Mục~\ref{subsubsec:res_ln_ffn}: Pre-Norm giữ đường truyền gradient trực tiếp ổn định hơn nên hội tụ nhanh và tận dụng hiệu quả chu kỳ huấn luyện $30$ epoch, trong khi Post-Norm nhạy cảm hơn với giai đoạn khởi động và cần thêm epoch hoặc phải tinh chỉnh \emph{warmup} riêng để bắt kịp.
+\end{itemize}

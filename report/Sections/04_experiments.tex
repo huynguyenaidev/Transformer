@@ -44,7 +44,7 @@ Bảng~\ref{tab:overall_comparison} tổng hợp kết quả định lượng v�
 
 \begin{figure}[htb]
     \centering
-    \includegraphics[width=\linewidth]{Graphics/model_comparison.png}
+    \includegraphics[width=0.94\linewidth]{Graphics/model_comparison.png}
     \caption{So sánh trực quan BLEU-4, thời gian huấn luyện mỗi epoch và tốc độ \emph{Autoregressive Inference} (Beam Search $B = 4$) giữa ba kiến trúc.}
     \label{fig:model_comparison}
 \end{figure}
@@ -62,7 +62,7 @@ Hình~\ref{fig:loss_curves} trình bày đường cong \emph{Train Loss} và \em
 
 \begin{figure}[htb]
     \centering
-    \includegraphics[width=\linewidth]{Graphics/loss_curves.png}
+    \includegraphics[width=0.92\linewidth]{Graphics/loss_curves.png}
     \caption{Đường cong \emph{Train Loss} (có \emph{Label Smoothing} $0.1$, \emph{Dropout} $0.3$) và \emph{Validation Loss} (Cross-Entropy thuần) qua $30$ epoch.}
     \label{fig:loss_curves}
 \end{figure}
@@ -112,7 +112,7 @@ Hình~\ref{fig:loss_curves} trình bày đường cong \emph{Train Loss} và \em
 
 \begin{figure}[htb]
     \centering
-    \includegraphics[width=0.88\linewidth]{Graphics/bleu_by_length.png}
+    \includegraphics[width=0.62\linewidth]{Graphics/bleu_by_length.png}
     \caption{Biến thiên BLEU-4 theo độ dài câu nguồn tiếng Anh của ba mô hình trên tập test \emph{Multi30k}.}
     \label{fig:bleu_by_length}
 \end{figure}
@@ -124,6 +124,7 @@ Từ Bảng~\ref{tab:bleu_by_length} và Hình~\ref{fig:bleu_by_length} có th�
     \item \textbf{Biến động ở nhóm $26$--$100$:} Điểm số cả ba mô hình đều nhích nhẹ so với nhóm $21$--$25$ ($8.66 \to 11.67$, $21.60 \to 23.37$, $26.18 \to 27.09$) do cỡ mẫu rất nhỏ ($n = 16$, tối đa $33$ token) làm tăng biến động thống kê; tuy vậy, thứ hạng và khoảng cách vượt trội của Transformer vẫn ổn định.
 \end{itemize}
 
+\FloatBarrier
 \subsection{Đánh giá định tính qua các bản dịch mẫu}
 \label{subsec:qualitative_examples}
 
@@ -135,7 +136,9 @@ Bảng~\ref{tab:qualitative_examples} đối chiếu bản dịch của ba mô h
     \label{tab:qualitative_examples}
     \footnotesize
     \setlength{\tabcolsep}{4pt}
-    \renewcommand{\arraystretch}{1.22}
+    \setlength{\aboverulesep}{2pt}
+    \setlength{\belowrulesep}{2pt}
+    \renewcommand{\arraystretch}{1.02}
     \begin{tabularx}{\linewidth}{@{}lX@{}}
         \toprule
         \multicolumn{2}{@{}l@{}}{\textbf{Mẫu 1 (Câu ngắn, 9 tokens):}} \\
