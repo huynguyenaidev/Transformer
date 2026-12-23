@@ -5,12 +5,24 @@
 
 \subsection{Tổng hợp các phát hiện chính}
 \label{subsec:key_findings}
-\leavevmode
-% - Trả lời ngắn gọn các câu hỏi nghiên cứu ở Section 1 dựa trên lý thuyết toán và số liệu thực nghiệm
+
+Từ phân tích lý thuyết ở Phần~\ref{sec:theory} cùng chuỗi thí nghiệm đối chứng và \emph{Ablation Study} trên tập \emph{Multi30k} $\text{EN} \rightarrow \text{DE}$, báo cáo rút ra ba kết luận trọng tâm tương ứng với các câu hỏi nghiên cứu đặt ra ở Phần~\ref{sec:introduction}:
+
+\begin{enumerate}[leftmargin=*, itemsep=3pt, topsep=3pt]
+    \item \textbf{Khắc phục \emph{Information Bottleneck} và ưu thế trên câu dài:} Trên toàn bộ tập test, việc bổ sung cơ chế \emph{Luong Global Attention} vào LSTM giúp BLEU-4 tăng vọt từ $22.17$ lên $35.59$ chỉ với $2.54\%$ tham số tăng thêm, đồng thời giảm \emph{Perplexity} từ $8.73$ xuống $4.99$. Transformer đạt kết quả tốt nhất trên mọi chỉ số với BLEU-4 đạt $\mathbf{38.35}$, \emph{Perplexity} $\mathbf{4.18}$ và \emph{Token Accuracy} $\mathbf{71.11\%}$. Phân tích theo độ dài câu xác nhận trực tiếp tác động của \emph{Information Bottleneck}: khi câu nguồn tăng từ $1$--$10$ lên $21$--$25$ token, BLEU-4 của LSTM thuần sụt giảm tới $67.5\%$ xuống còn $8.66$. Ngược lại, sự vượt trội của Transformer so với LSTM + Attention nới rộng dần theo chiều dài câu, từ $+0.33$ ở nhóm $1$--$10$ token lên $+4.58$ ở nhóm $21$--$25$ token và $+3.72$ ở nhóm $26$--$100$ token, chứng minh hiệu quả của kết nối trực tiếp toàn cục $O(1)$ trong \emph{Self-Attention}.
+
+    \item \textbf{Đánh đổi giữa tốc độ huấn luyện, bộ nhớ và suy luận:} Nhờ loại bỏ tính toán tuần tự dọc theo chiều chuỗi, Transformer đạt tốc độ huấn luyện $\mathbf{8.23\text{ s/epoch}}$, nhanh gấp $1.85\times$ so với LSTM thuần và $1.90\times$ so với LSTM + Attention ngay cả khi sở hữu nhiều tham số hơn. Đổi lại, Transformer tiêu tốn \emph{Peak VRAM} gấp khoảng $1.7\times$ ở mức $769.4\text{ MB}$ do lưu đồng thời các ma trận trọng số chú ý đa head và kích hoạt trung gian của FFN. Ở pha giải mã \emph{Beam Search} $B = 4$ từng câu khi chưa áp dụng \emph{KV Cache}, Transformer đạt $9.39\text{ câu/s}$, chậm hơn hai mô hình hồi quy đạt $11.82$--$13.28\text{ câu/s}$ vì phải tính lại toàn bộ tiền tố qua $3$ tầng Decoder ở mỗi bước sinh từ.
+
+    \item \textbf{Vai trò các thành phần nội tại của Transformer:} Kết quả \emph{Ablation Study} ở Phần~\ref{sec:transformer_analysis} cho thấy mọi thành phần cốt lõi đều đóng góp trực tiếp vào hiệu năng chung. Loại bỏ \emph{Positional Encoding} gây sụt giảm nghiêm trọng nhất với BLEU-4 mất $9.36$ điểm xuống còn $28.99$ và \emph{Perplexity} tăng lên $5.60$ do mất hoàn toàn thông tin trật tự từ; biến thể \emph{Sinusoidal} đạt $38.35$, cao hơn $2.75$ điểm so với \emph{Learned PE} trên cỡ dữ liệu $29{,}000$ câu. Giảm từ $8$ heads xuống $1$ head tuy giữ nguyên số lượng tham số nhưng làm BLEU-4 giảm $1.95$ điểm xuống $36.40$, khẳng định lợi ích của việc tách nhiều không gian con chú ý. Cuối cùng, kiến trúc \emph{Pre-Norm} đạt $38.35$, vượt $2.53$ điểm so với \emph{Post-Norm} nhờ ổn định luồng gradient trong suốt quá trình tối ưu.
+\end{enumerate}
 
 \subsection{Hạn chế hiện tại và hướng cải thiện}
 \label{subsec:limitations_future}
-\leavevmode
-% - Subword tokenization (BPE / SentencePiece) và weight tying để giảm <UNK> và tham số
-% - KV Cache và batched Beam Search để giảm độ phức tạp decode từ O(L^3 d) xuống O(L^2 d)
-% - Mở rộng trên tập dữ liệu lớn/câu dài hơn và tinh chỉnh regularization (dropout, warmup_steps)
+
+Bên cạnh những kết quả tích cực, hệ thống hiện tại vẫn tồn tại ba hạn chế chính mở ra các hướng cải tiến tiếp theo:
+
+\begin{itemize}[leftmargin=*, itemsep=3pt, topsep=3pt]
+    \item \textbf{Tách từ cấp độ từ đơn và hiện tượng OOV:} Việc sử dụng \emph{word-level tokenization} với ngưỡng tần suất $f_{\min} = 2$ khiến cả ba mô hình đều xuất hiện \texttt{<UNK>} hoặc dịch chưa sát khi gặp danh từ ghép tiếng Đức và thuật ngữ hiếm ở tập test. Hướng khắc phục trực tiếp là chuyển sang \emph{subword tokenization} như \emph{Byte-Pair Encoding} hoặc \emph{SentencePiece} để loại bỏ hoàn toàn token ngoài từ điển, kết hợp kỹ thuật chia sẻ trọng số \emph{weight tying} giữa tầng nhúng đích và lớp chiếu đầu ra nhằm giảm mạnh số tham số từ vựng.
+    \item \textbf{Chi phí giải mã tự hồi quy và lỗi lặp cụm từ:} Khi chưa có bộ nhớ đệm, độ phức tạp suy luận mỗi lớp của Transformer tăng lên $O(m^3 d)$ theo độ dài câu đích $m$, làm tốc độ test chậm hơn họ LSTM, đồng thời vẫn xảy ra lỗi lặp cụm từ cục bộ trên một số câu nhiều danh từ song song. Việc cài đặt \emph{KV Cache} để tái sử dụng cặp khóa--giá trị của các bước trước giúp hạ chi phí giải mã về $O(m^2 d)$, kết hợp \emph{batched Beam Search} và cơ chế phạt lặp \emph{repetition penalty} sẽ cải thiện đồng thời cả thông lượng lẫn độ mượt bản dịch.
+    \item \textbf{Mở rộng quy mô dữ liệu và tinh chỉnh điều chuẩn:} Tập \emph{Multi30k} có kích thước vừa phải với độ dài câu tối đa dưới $47$ token nên chưa khai thác hết lợi thế tăng tốc song song của Transformer trên chuỗi rất dài. Trong các thử nghiệm tiếp theo, mô hình cần được đánh giá trên ngữ liệu lớn và câu dài hơn như \emph{WMT}, đi kèm tinh chỉnh sâu thêm tỷ lệ \emph{dropout}, \emph{warmup\_steps} và cấu hình độ sâu mạng.
+\end{itemize}
