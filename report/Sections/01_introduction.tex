@@ -4,16 +4,34 @@
 \label{sec:introduction}
 
 \subsection{Đặt vấn đề}
-\leavevmode
-% - Bài toán Neural Machine Translation (NMT) EN -> DE trên Multi30k
-% - Lý do chọn NMT để khảo sát và so sánh mô hình Sequence-to-Sequence
+\label{subsec:problem_statement}
+
+Bài toán \emph{Sequence-to-Sequence} (Seq2Seq) --- ánh xạ chuỗi đầu vào sang chuỗi đầu ra có độ dài thay đổi --- là nền tảng của nhiều ứng dụng \emph{Natural Language Processing} (NLP) như dịch máy, tóm tắt văn bản và hỏi--đáp. Trong đó, \emph{Neural Machine Translation} (NMT) là bài toán chuẩn mực để đánh giá kiến trúc Seq2Seq vì đòi hỏi xử lý chuỗi có độ dài khác nhau, đảo trật tự cú pháp (\emph{reordering}) và nắm bắt phụ thuộc ngữ nghĩa tầm xa giữa hai ngôn ngữ. Báo cáo này khảo sát bài toán NMT tiếng Anh sang tiếng Đức ($\text{EN} \rightarrow \text{DE}$) trên tập dữ liệu \emph{Multi30k}. Cặp ngôn ngữ này có sự khác biệt rõ rệt về trật tự từ và cú pháp, trong khi kích thước tập dữ liệu vừa phải nên phù hợp để huấn luyện, so sánh nhiều kiến trúc và chạy các thí nghiệm \emph{Ablation Study} trên phần cứng phổ thông.
+
+Trước năm 2017, các hệ thống NMT chủ đạo dựa trên \emph{Recurrent Neural Network} (RNN), tiêu biểu là \emph{Long Short-Term Memory} (LSTM) Seq2Seq. Tuy nhiên, họ mô hình Recurrent tồn tại hai nút thắt cố hữu:
+\begin{enumerate}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{Information Bottleneck:} LSTM Seq2Seq thuần nén toàn bộ câu nguồn vào một \emph{context vector} cố định duy nhất, khiến thông tin ở phần đầu câu dễ suy hao khi câu dài dần.
+    \item \textbf{Sequential Bottleneck:} Mỗi \emph{hidden state} phụ thuộc trực tiếp vào bước trước đó nên phải tính tuần tự qua $O(n)$ bước, cản trở song song hóa trong cùng một mẫu huấn luyện.
+\end{enumerate}
+
+Cơ chế \emph{Attention} đã phá vỡ \emph{Information Bottleneck} bằng cách cho phép Decoder truy cập động tới toàn bộ chuỗi \emph{hidden state} của Encoder, nhưng vẫn phụ thuộc vào kiến trúc nền RNN nên chưa giải quyết được \emph{Sequential Bottleneck}. Kiến trúc \textbf{Transformer} khắc phục triệt để hạn chế này bằng cách loại bỏ hoàn toàn \emph{recurrence} và \emph{convolution}, dựa thuần túy vào \emph{Self-Attention} để kết nối trực tiếp mọi cặp token với số bước tuần tự $O(1)$.
 
 \subsection{Mục tiêu và câu hỏi nghiên cứu}
-\leavevmode
-% - Hạn chế cốt lõi của LSTM và LSTM + Attention
-% - Cơ chế toán học giúp Transformer loại bỏ recurrence
+\label{subsec:objectives_rqs}
+
+Báo cáo tập trung làm rõ cả về mặt lý thuyết lẫn thực nghiệm lý do Transformer vượt trội các mô hình Recurrent trên bài toán NMT, đồng thời đánh giá vai trò của từng thành phần bên trong kiến trúc này. Cụ thể, các thí nghiệm được thiết kế để trả lời ba câu hỏi trọng tâm:
+\begin{enumerate}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{Hiệu năng theo độ dài câu:} \emph{Information Bottleneck} làm chất lượng dịch của LSTM thuần suy giảm ra sao khi câu nguồn dài dần, và cơ chế Attention cùng Transformer khắc phục vấn đề này đến mức nào?
+    \item \textbf{Đánh đổi về tốc độ và bộ nhớ:} Việc loại bỏ \emph{recurrence} giúp Transformer tăng tốc quá trình Training bao nhiêu lần, và kéo theo sự đánh đổi gì về \emph{Peak VRAM} cũng như tốc độ \emph{Autoregressive Inference} (khi chưa dùng \emph{KV Cache})?
+    \item \textbf{Vai trò các thành phần nội tại của Transformer:} \emph{Positional Encoding} (Sinusoidal, Learned, None), \emph{Multi-Head Attention} (8 heads so với 1 head) và vị trí chuẩn hóa (\emph{Pre-Norm} so với \emph{Post-Norm}) ảnh hưởng cụ thể thế nào đến độ ổn định hội tụ và chất lượng bản dịch?
+\end{enumerate}
 
 \subsection{Phạm vi cài đặt và đóng góp chính}
-\leavevmode
-% - Tự cài đặt from scratch cả 3 kiến trúc trong cùng khung huấn luyện công bằng
-% - Phân tích trực quan hóa và Ablation Study chuyên sâu cho Transformer
+\label{subsec:scope_contributions}
+
+Toàn bộ thí nghiệm được triển khai thống nhất bằng PyTorch với ba nội dung chính:
+\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{Cài đặt \emph{from scratch} ba kiến trúc:} Tự cài đặt \textbf{LSTM Seq2Seq}, \textbf{LSTM + Luong Attention} (Bidirectional Encoder) và \textbf{Transformer} (tách module theo từng khối lý thuyết, không dùng \texttt{nn.Transformer}).
+    \item \textbf{So sánh công bằng trên Multi30k ($\text{EN} \rightarrow \text{DE}$):} Thực hiện EDA để chọn Hyperparameter và đánh giá cả ba mô hình trên cùng tập dữ liệu, \emph{vocabulary}, \emph{random seed}, \emph{effective batch size}, \emph{Label Smoothing} và \emph{Beam Search}, đo đạc theo \emph{BLEU-1..4}, \emph{Perplexity}, \emph{Token Accuracy}, tốc độ Training/Inference, \emph{Peak VRAM}, hiệu năng theo độ dài câu và bản dịch mẫu.
+    \item \textbf{Phân tích Transformer và Ablation Study:} Trực quan hóa \emph{Sinusoidal Positional Encoding}, \emph{Self-Attention}, \emph{Cross-Attention} (đối chiếu với Alignment của LSTM + Attention), vai trò từng head và 4 thí nghiệm \emph{Ablation Study} (\texttt{pe\_learned}, \texttt{pe\_none}, \texttt{heads\_1}, \texttt{post\_norm}).
+\end{itemize}
