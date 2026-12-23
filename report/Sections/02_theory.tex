@@ -9,7 +9,6 @@
 Trong bài toán dịch máy (\emph{Neural Machine Translation}, NMT), mô hình cần ánh xạ một câu nguồn độ dài thay đổi sang một câu đích độ dài thay đổi. Trước khi Transformer ra đời, hướng tiếp cận chủ đạo là sử dụng \emph{Recurrent Neural Network} (RNN) xử lý chuỗi tuần tự theo từng token---bắt đầu từ RNN cơ bản, phát triển lên LSTM trong khung Seq2Seq, rồi bổ sung cơ chế Attention. Phần này đi lần lượt qua từng bước tiến hóa đó để chỉ ra rõ hai nút thắt cốt lõi: \emph{Information Bottleneck} và \emph{Sequential Bottleneck}.
 
 \subsubsection{Từ RNN đến LSTM Seq2Seq: Information Bottleneck và Sequential Bottleneck}
-\leavevmode
 
 \paragraph{1. Recurrent Neural Network (RNN) và hạn chế.}
 Khác với mạng truyền thẳng thông thường vốn xử lý từng đầu vào độc lập, RNN duy trì một \emph{hidden state} $\mathbf{h}_t \in \mathbb{R}^{d}$ đóng vai trò bản tóm tắt của tất cả các token đã đọc tính đến bước $t$. Khi nhận vector biểu diễn của token hiện tại $\mathbf{x}_t \in \mathbb{R}^{d_{\text{in}}}$ cùng trạng thái trước đó $\mathbf{h}_{t-1}$, RNN cập nhật:
@@ -276,7 +275,6 @@ Từ cấu trúc ở Hình~\ref{fig:lstm_seq2seq_bottleneck}, mô hình LSTM Seq
 
 \subsubsection{LSTM + Attention: Phá vỡ Information Bottleneck}
 \label{subsubsec:lstm_attention}
-\leavevmode
 
 Để giải quyết \emph{Information Bottleneck} của LSTM Seq2Seq, Bahdanau và cộng sự đề xuất cơ chế \emph{Attention}: thay vì vứt bỏ các trạng thái trung gian của Encoder và ép Decoder dựa vào một cặp trạng thái cố định, mô hình \textbf{giữ lại toàn bộ chuỗi \emph{hidden state} nguồn} để Decoder tự truy vấn tại từng bước giải mã. Biến thể \emph{Global Attention} của Luong và cộng sự áp dụng tổng quát cho cả Encoder LSTM một chiều lẫn hai chiều (Bi-LSTM).
 
@@ -643,7 +641,6 @@ Cả LSTM thuần và LSTM + \emph{Global Attention} đều phải cập nhật 
 Bên cạnh kiến trúc mạng, hiệu năng của mô hình dịch máy còn phụ thuộc đáng kể vào quy trình huấn luyện, chiến lược giải mã (\emph{decoding}) khi suy luận và hệ thống độ đo đánh giá. Phần này trình bày các cơ chế nền tảng được áp dụng thống nhất trong khung thực nghiệm của báo cáo.
 
 \subsubsection{Teacher Forcing, Label Smoothing và Noam Learning Rate Scheduler}
-\leavevmode
 
 \paragraph{Teacher Forcing và Exposure Bias.}
 Trong quá trình huấn luyện mô hình sinh chuỗi, nếu lấy trực tiếp token dự đoán $\hat{y}_{t-1}$ (vốn thường sai ở những epoch đầu) làm đầu vào cho bước $t$, sai số sẽ tích lũy dây chuyền khiến mô hình hội tụ rất chậm hoặc bất ổn. Vì vậy, cả ba kiến trúc đều sử dụng kỹ thuật \emph{Teacher Forcing}: luôn cung cấp token chuẩn $y_{t-1}$ từ dữ liệu huấn luyện cho Decoder để dự đoán $y_t$, giúp tối ưu trực tiếp hàm mất mát Cross-Entropy:
@@ -721,7 +718,6 @@ trong đó $w$ là số bước \emph{warmup} và $\gamma$ là hệ số tỷ l�
 \end{figure}
 
 \subsubsection{Beam Search, Length Penalty và các Metrics đánh giá}
-\leavevmode
 
 \paragraph{Autoregressive Decoding và Beam Search.}
 Ở giai đoạn suy luận, câu đích chưa có sẵn nên mô hình sinh tự hồi quy (\emph{autoregressive}): khởi đầu từ token \texttt{<SOS>}, lần lượt dự đoán $\hat{y}_t$ cho tới khi gặp \texttt{<EOS>} hoặc đạt giới hạn độ dài tối đa. Chiến lược đơn giản nhất là \emph{Greedy Search}---chọn token có xác suất cao nhất tại từng bước. Dù nhanh, cách tiếp cận tham lam này dễ bỏ lỡ bản dịch tối ưu toàn cục, vì một từ có xác suất thấp hơn đôi chút ở bước đầu có thể kết hợp thành cả câu tự nhiên và chính xác hơn ở phía sau.
