@@ -6,7 +6,7 @@
 \subsection{Hạn chế của mô hình Recurrent (RNN): LSTM và LSTM + Attention}
 \label{subsec:rnn_limitations}
 
-Trong bài toán dịch máy thần kinh (\emph{Neural Machine Translation}, NMT), mô hình cần ánh xạ một câu nguồn độ dài thay đổi sang một câu đích độ dài thay đổi. Trước khi Transformer ra đời, hướng tiếp cận chủ đạo là sử dụng mạng nơ-ron hồi quy (RNN) xử lý chuỗi tuần tự theo từng từ---bắt đầu từ RNN cơ bản, phát triển lên LSTM~\cite{hochreiter1997lstm} trong khung Seq2Seq~\cite{sutskever2014seq2seq}, rồi bổ sung cơ chế Attention~\cite{bahdanau2015attention,luong2015effective}. Phần này đi lần lượt qua từng bước tiến hóa đó để chỉ ra rõ hai nút thắt cốt lõi: \emph{Information Bottleneck} (nút thắt thông tin) và \emph{Sequential Bottleneck} (nút thắt tuần tự).
+Trong bài toán dịch máy (\emph{Neural Machine Translation}, NMT), mô hình cần ánh xạ một câu nguồn độ dài thay đổi sang một câu đích độ dài thay đổi. Trước khi Transformer ra đời, hướng tiếp cận chủ đạo là sử dụng mạng nơ-ron hồi quy (RNN) xử lý chuỗi tuần tự theo từng từ---bắt đầu từ RNN cơ bản, phát triển lên LSTM~\cite{hochreiter1997lstm} trong khung Seq2Seq~\cite{sutskever2014seq2seq}, rồi bổ sung cơ chế Attention~\cite{bahdanau2015attention,luong2015effective}. Phần này đi lần lượt qua từng bước tiến hóa đó để chỉ ra rõ hai nút thắt cốt lõi: \emph{Information Bottleneck} (nút thắt thông tin) và \emph{Sequential Bottleneck} (nút thắt tuần tự).
 
 \subsubsection{Từ RNN đến LSTM Seq2Seq: Information Bottleneck và Sequential Bottleneck}
 \leavevmode
@@ -48,12 +48,117 @@ Vì mỗi thừa số đều chứa phép nhân với $\mathbf{W}_{hh}$ và đ�
         && \text{(trạng thái ẩn ở bước $t$)}.
         \label{eq:lstm_hidden}
 \end{align}
-Điểm then chốt nằm ở phương trình~\eqref{eq:lstm_cell}: thay vì nhân ma trận lặp lại qua hàm phi tuyến như RNN ở~\eqref{eq:vanilla_rnn}, ô nhớ $\mathbf{c}_t$ được cập nhật theo dạng \emph{cộng tính}. Khi cổng quên mở ($\mathbf{f}_t \approx \mathbf{1}$), đạo hàm trực tiếp $\partial \mathbf{c}_t / \partial \mathbf{c}_{t-1} = \mathbf{f}_t$ xấp xỉ $\mathbf{1}$, tạo ra đường truyền ổn định giúp gradient đi xa hơn mà không bị co nhỏ nhanh chóng. Trong cài đặt thực tế (\texttt{CustomLSTMCell}, dạng chuẩn không \emph{peephole}), bốn phép biến đổi tuyến tính của $\mathbf{i}_t, \mathbf{f}_t, \mathbf{g}_t, \mathbf{o}_t$ được gộp thành một phép nhân ma trận duy nhất $\mathbf{W}_x\mathbf{x}_t + \mathbf{W}_h\mathbf{h}_{t-1} + \mathbf{b}$ (với $\mathbf{W}_x \in \mathbb{R}^{4d \times d_{\text{in}}}$, $\mathbf{W}_h \in \mathbb{R}^{4d \times d}$) rồi tách làm bốn phần bằng phép \texttt{chunk} để tăng tốc trên GPU mà vẫn giữ nguyên toán học.
+Điểm then chốt nằm ở phương trình~\eqref{eq:lstm_cell}: thay vì nhân ma trận lặp lại qua hàm phi tuyến như RNN ở~\eqref{eq:vanilla_rnn}, ô nhớ $\mathbf{c}_t$ được cập nhật theo dạng \emph{phép cộng} (so sánh trực quan tại Hình~\ref{fig:rnn_vs_lstm_cell}). Khi cổng quên mở ($\mathbf{f}_t \approx \mathbf{1}$), đạo hàm trực tiếp $\partial \mathbf{c}_t / \partial \mathbf{c}_{t-1} = \mathbf{f}_t$ xấp xỉ $\mathbf{1}$, tạo ra đường truyền ổn định giúp gradient đi xa hơn mà không bị co nhỏ nhanh chóng. Ở dạng LSTM chuẩn không có kết nối \emph{peephole}, bốn phép biến đổi tuyến tính của $\mathbf{i}_t, \mathbf{f}_t, \mathbf{g}_t, \mathbf{o}_t$ có thể gộp thành một phép nhân ma trận duy nhất $\mathbf{W}_x\mathbf{x}_t + \mathbf{W}_h\mathbf{h}_{t-1} + \mathbf{b}$ với $\mathbf{W}_x \in \mathbb{R}^{4d \times d_{\text{in}}}$ và $\mathbf{W}_h \in \mathbb{R}^{4d \times d}$, rồi tách làm bốn phần tương ứng cho bốn cổng để tăng tốc tính toán song song.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.33\linewidth}
+        \centering
+        \begin{tikzpicture}[
+            scale=0.82, transform shape,
+            font=\small, >=Stealth,
+            gate/.style={draw=orange!75!black, fill=orange!12, rounded corners=2pt, minimum width=0.95cm, minimum height=0.55cm, thick, font=\footnotesize\bfseries},
+            harr/.style={->, thick, draw=blue!70!black},
+            xarr/.style={->, thick, draw=black!75}
+        ]
+            % Cell boundary
+            \draw[rounded corners=6pt, draw=blue!55!black, fill=blue!4, thick] (0.0, 0.0) rectangle (3.8, 3.3);
+            \node[font=\scriptsize\bfseries, text=blue!70!black] at (1.9, 2.95) {Không có bộ nhớ dài hạn};
+
+            % Inputs
+            \node[font=\footnotesize, text=blue!70!black] (hm1) at (-0.65, 1.35) {$\mathbf{h}_{t-1}$};
+            \node[font=\footnotesize] (xt) at (0.75, -0.65) {$\mathbf{x}_t$};
+
+            % Merge & tanh
+            \fill[blue!70!black] (0.75, 1.35) circle (1.8pt);
+            \node[gate] (th) at (2.15, 1.35) {$\tanh$};
+            \node[font=\footnotesize, text=blue!70!black] (ht) at (4.45, 1.35) {$\mathbf{h}_t$};
+
+            \draw[harr] (hm1.east) -- (th.west);
+            \draw[xarr] (xt.north) -- (0.75, 1.35);
+            \draw[harr] (th.east) -- (ht.west);
+
+            % Invisible spacer to align vertically with LSTM figure
+            \node at (1.9, -0.75) {\strut};
+        \end{tikzpicture}
+        \caption{Ô RNN thuần}
+        \label{fig:rnn_cell}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.64\linewidth}
+        \centering
+        \begin{tikzpicture}[
+            scale=0.82, transform shape,
+            font=\small, >=Stealth,
+            gate/.style={draw=orange!75!black, fill=orange!12, rounded corners=2pt, minimum width=0.68cm, minimum height=0.46cm, thick, font=\footnotesize\bfseries},
+            op/.style={draw=teal!70!black, fill=white, circle, inner sep=0pt, minimum size=0.44cm, thick, font=\footnotesize\bfseries},
+            carr/.style={->, line width=1.1pt, draw=teal!70!black},
+            harr/.style={->, thick, draw=blue!70!black},
+            garr/.style={->, thick, draw=orange!75!black},
+            xarr/.style={->, thick, draw=black!75}
+        ]
+            % Cell boundary
+            \draw[rounded corners=6pt, draw=teal!60!black, fill=teal!3, thick] (0.0, 0.0) rectangle (8.1, 3.6);
+            \node[font=\scriptsize\bfseries, text=teal!70!black] at (4.05, 3.33) {Đường truyền bộ nhớ dài hạn};
+
+            % Inputs & outputs
+            \node[font=\footnotesize, text=teal!70!black] (cm1) at (-0.68, 2.75) {$\mathbf{c}_{t-1}$};
+            \node[font=\footnotesize, text=teal!70!black] (ct)  at (8.75, 2.75) {$\mathbf{c}_t$};
+            \node[font=\footnotesize, text=blue!70!black] (hm1) at (-0.68, 0.35) {$\mathbf{h}_{t-1}$};
+            \node[font=\footnotesize, text=blue!70!black] (ht)  at (8.75, 1.45) {$\mathbf{h}_t$};
+            \node[font=\footnotesize] (xt) at (0.55, -0.65) {$\mathbf{x}_t$};
+
+            % Cell-state ops
+            \node[op] (mulf) at (1.45, 2.75) {$\odot$};
+            \node[op] (addc) at (3.95, 2.75) {$+$};
+            \node[op] (muli) at (3.95, 1.90) {$\odot$};
+
+            % Four gate / activation boxes
+            \node[gate] (fg) at (1.45, 1.05) {$\sigma$};
+            \node[gate] (ig) at (2.70, 1.05) {$\sigma$};
+            \node[gate] (gg) at (3.95, 1.05) {$\tanh$};
+            \node[gate] (og) at (5.35, 1.05) {$\sigma$};
+
+            % Output tanh & multiply
+            \node[gate, draw=teal!70!black, fill=teal!10] (thc) at (6.75, 2.15) {$\tanh$};
+            \node[op] (mulo) at (6.75, 1.45) {$\odot$};
+
+            % Cell state highway
+            \draw[carr] (cm1.east) -- (mulf.west);
+            \draw[carr] (mulf.east) -- (addc.west);
+            \draw[carr] (addc.east) -- (ct.west);
+
+            % Input bus h_{t-1} and x_t feeding all 4 gates
+            \draw[thick, draw=blue!70!black] (hm1.east) -- (5.35, 0.35);
+            \draw[xarr] (xt.north) -- (0.55, 0.35);
+            \fill[blue!70!black] (0.55, 0.35) circle (1.6pt);
+            \foreach \gx/\gnode in {1.45/fg, 2.70/ig, 3.95/gg, 5.35/og} {
+                \draw[harr] (\gx, 0.35) -- (\gnode.south);
+            }
+
+            % Gate connections
+            \draw[garr] (fg.north) -- node[left=1pt, font=\scriptsize, text=orange!75!black] {$\mathbf{f}_t$} (mulf.south);
+            \draw[garr] (ig.north) |- node[pos=0.72, above=1pt, font=\scriptsize, text=orange!75!black] {$\mathbf{i}_t$} (muli.west);
+            \draw[garr] (gg.north) -- node[right=1pt, font=\scriptsize, text=orange!75!black] {$\mathbf{g}_t$} (muli.south);
+            \draw[carr] (muli.north) -- (addc.south);
+
+            % Output branch
+            \draw[carr] (6.75, 2.75) -- (thc.north);
+            \draw[carr] (thc.south) -- (mulo.north);
+            \draw[garr] (og.north) |- node[pos=0.72, above=1pt, font=\scriptsize, text=orange!75!black] {$\mathbf{o}_t$} (mulo.west);
+            \draw[harr] (mulo.east) -- (ht.west);
+        \end{tikzpicture}
+        \caption{Ô LSTM với bốn cổng và đường bộ nhớ dài hạn $\mathbf{c}_t$}
+        \label{fig:lstm_cell}
+    \end{subfigure}
+    \caption{So sánh cấu trúc bên trong một bước thời gian giữa RNN thuần và LSTM: RNN ép toàn bộ thông tin đi qua hàm $\tanh$ ở mỗi bước, trong khi LSTM tách riêng đường truyền bộ nhớ dài hạn $\mathbf{c}_{t-1} \to \mathbf{c}_t$ dạng cộng tính để hạn chế tiêu biến gradient.}
+    \label{fig:rnn_vs_lstm_cell}
+\end{figure}
 
 \paragraph{3. Kiến trúc LSTM Seq2Seq (Encoder--Decoder).}
 Một mạng LSTM đơn lẻ thường xử lý một chuỗi cùng độ dài đầu vào--đầu ra, trong khi bài toán dịch máy có hai chuỗi khác độ dài (ví dụ câu tiếng Anh $5$ từ dịch sang tiếng Đức $7$ từ). Sutskever và cộng sự~\cite{sutskever2014seq2seq} giải quyết bằng cách ghép hai mạng LSTM riêng biệt:
 \begin{itemize}
-    \item \textbf{Encoder:} Đọc lần lượt toàn bộ câu nguồn $X = (x_1, \ldots, x_n)$ (trong mã nguồn được bao bởi \texttt{<SOS>} và \texttt{<EOS>}), bỏ qua các trạng thái trung gian $\mathbf{h}_1, \ldots, \mathbf{h}_{n-1}$ và chỉ giữ lại cặp trạng thái cuối cùng $(\mathbf{c}_n, \mathbf{h}_n)$ làm biểu diễn nén của cả câu.
+    \item \textbf{Encoder:} Đọc lần lượt toàn bộ câu nguồn $X = (x_1, \ldots, x_n)$, bỏ qua các trạng thái trung gian $\mathbf{h}_1, \ldots, \mathbf{h}_{n-1}$ và chỉ giữ lại cặp trạng thái cuối cùng $(\mathbf{c}_n, \mathbf{h}_n)$ làm biểu diễn nén của cả câu.
     \item \textbf{Decoder:} Nhận cặp $(\mathbf{c}_n, \mathbf{h}_n)$ làm trạng thái khởi tạo $(\mathbf{c}_0^{\text{dec}}, \mathbf{h}_0^{\text{dec}})$ và nhận ký hiệu bắt đầu \texttt{<SOS>}. Tại mỗi bước $t$, Decoder cập nhật $(\mathbf{c}_t^{\text{dec}}, \mathbf{h}_t^{\text{dec}})$ rồi chiếu $\mathbf{h}_t^{\text{dec}}$ qua tầng tuyến tính và $\mathrm{softmax}$ để dự đoán xác suất từ tiếp theo $\hat{y}_t$, lặp lại cho đến khi sinh ký hiệu kết thúc \texttt{<EOS>}.
 \end{itemize}
 Toàn bộ mô hình tối ưu xác suất có điều kiện của câu đích $Y = (y_1, \ldots, y_m)$ theo công thức dây chuyền:
@@ -165,7 +270,7 @@ Minh họa luồng xử lý của LSTM Seq2Seq được trình bày ở Hình~\r
 \paragraph{4. Hai nút thắt cốt lõi của LSTM Seq2Seq.}
 Từ cấu trúc ở Hình~\ref{fig:lstm_seq2seq_bottleneck}, mô hình LSTM Seq2Seq bộc lộ hai hạn chế mang tính bản chất:
 \begin{itemize}
-    \item \textbf{Information Bottleneck (nút thắt thông tin):} Dù câu nguồn dài $5$ từ hay $35$ từ, toàn bộ thông tin về ngữ nghĩa, cú pháp và trật tự từ đều phải nén vừa vào cặp vector có kích thước cố định $(\mathbf{c}_n, \mathbf{h}_n) \in \mathbb{R}^{L \times d}$ (với cấu hình của báo cáo là $L = 2$ tầng, $d = 256$ chiều). Khi câu dài hơn hoặc khi hai ngôn ngữ đảo cấu trúc câu (như động từ tiếng Đức đẩy về cuối mệnh đề phụ), thông tin ở xa bước cuối dễ bị suy hao. Trong nghiên cứu gốc~\cite{sutskever2014seq2seq}, người ta giảm nhẹ hiệu ứng này bằng cách đảo ngược câu nguồn ở Encoder một chiều để đưa các từ đầu câu nguồn lại gần đầu câu đích hơn; trong \texttt{configs/lstm.yaml}, báo cáo dùng Encoder hai chiều kèm tầng cầu nối $\tanh(\mathbf{W}_b[\overrightarrow{\mathbf{h}}; \overleftarrow{\mathbf{h}}] + \mathbf{b}_b)$ (và hỗ trợ cờ \texttt{reverse\_src} nếu chạy một chiều) để giữ cân bằng hai đầu câu đồng thời đảm bảo công bằng với mô hình Attention. Dù vậy, vì dung lượng vector nén không tăng theo độ dài $n$, nút thắt này vẫn tồn tại.
+    \item \textbf{Information Bottleneck (nút thắt thông tin):} Dù câu nguồn dài $5$ từ hay $35$ từ, toàn bộ thông tin về ngữ nghĩa, cú pháp và trật tự từ đều phải nén vừa vào cặp vector có kích thước cố định $(\mathbf{c}_n, \mathbf{h}_n) \in \mathbb{R}^{L \times d}$ với $L$ là số tầng và $d$ là số chiều ẩn. Khi câu dài hơn hoặc khi hai ngôn ngữ đảo cấu trúc câu, chẳng hạn động từ tiếng Đức bị đẩy về cuối mệnh đề phụ, thông tin ở xa bước cuối dễ bị suy hao. Trong nghiên cứu gốc~\cite{sutskever2014seq2seq}, hiện tượng này được giảm nhẹ bằng cách đảo ngược thứ tự câu nguồn ở Encoder một chiều để đưa các từ đầu câu nguồn lại gần đầu câu đích hơn; một cách tiếp cận phổ biến khác là dùng Encoder hai chiều kèm tầng cầu nối tuyến tính $\tanh(\mathbf{W}_b[\overrightarrow{\mathbf{h}}; \overleftarrow{\mathbf{h}}] + \mathbf{b}_b)$ nhằm cân bằng ngữ cảnh hai đầu câu. Dù vậy, vì dung lượng vector nén không tăng theo độ dài $n$, nút thắt thông tin vẫn tồn tại.
     \item \textbf{Sequential Bottleneck (nút thắt tuần tự):} Từ~\eqref{eq:lstm_forget}--\eqref{eq:lstm_hidden}, bước $t$ bắt buộc phải đợi cặp trạng thái $(\mathbf{c}_{t-1}, \mathbf{h}_{t-1})$ của bước $t-1$ hoàn tất. Do đó, quá trình lan truyền xuôi lẫn ngược đều không thể song song hóa dọc theo chiều dài chuỗi, đòi hỏi $\mathcal{O}(n)$ bước tuần tự ở Encoder và $\mathcal{O}(m)$ bước ở Decoder---khai thác kém năng lực tính toán song song của GPU. Đồng thời, thông tin giữa hai từ cách nhau $k$ vị trí vẫn phải đi qua $k$ bước trung gian (tối đa $\mathcal{O}(n)$).
 \end{itemize}
 
@@ -173,7 +278,7 @@ Từ cấu trúc ở Hình~\ref{fig:lstm_seq2seq_bottleneck}, mô hình LSTM Seq
 \label{subsubsec:lstm_attention}
 \leavevmode
 
-Để giải quyết nút thắt thông tin của LSTM Seq2Seq, Bahdanau và cộng sự~\cite{bahdanau2015attention} đề xuất cơ chế \emph{Attention}: thay vì vứt bỏ các trạng thái trung gian của Encoder và ép Decoder dựa vào một cặp vector cố định, mô hình \textbf{giữ lại toàn bộ chuỗi trạng thái nguồn} để Decoder tự truy vấn và lấy thông tin liên quan tại từng bước sinh từ. Báo cáo cài đặt biến thể \emph{Global Attention} của Luong và cộng sự~\cite{luong2015effective} đi kèm Encoder LSTM hai chiều (Bi-LSTM).
+Để giải quyết nút thắt thông tin của LSTM Seq2Seq, Bahdanau và cộng sự~\cite{bahdanau2015attention} đề xuất cơ chế \emph{Attention}: thay vì vứt bỏ các trạng thái trung gian của Encoder và ép Decoder dựa vào một cặp vector cố định, mô hình \textbf{giữ lại toàn bộ chuỗi trạng thái nguồn} để Decoder tự truy vấn và lấy thông tin liên quan tại từng bước sinh từ. Biến thể \emph{Global Attention} của Luong và cộng sự~\cite{luong2015effective} khi kết hợp cùng Encoder LSTM hai chiều giúp khai thác trọn vẹn ngữ cảnh cả hai phía của câu nguồn.
 
 \paragraph{1. Bi-LSTM Encoder: Lưu trữ đầy đủ ngữ cảnh hai chiều.}
 Khác với LSTM Seq2Seq chỉ giữ $(\mathbf{c}_n, \mathbf{h}_n)$, Bi-LSTM đọc chuỗi nguồn $X = (x_1, \ldots, x_n)$ theo cả hai chiều---từ trái sang phải tạo $\overrightarrow{\mathbf{h}}_s \in \mathbb{R}^{d}$ (ngữ cảnh phía trước) và từ phải sang trái tạo $\overleftarrow{\mathbf{h}}_s \in \mathbb{R}^{d}$ (ngữ cảnh phía sau)---rồi ghép nối lại tại \emph{mọi} vị trí $s \in \{1, \ldots, n\}$:
@@ -186,7 +291,7 @@ Nhờ vậy, biểu diễn của từng từ nguồn vừa mang thông tin của
 \paragraph{2. Luong Global General Attention: Quy trình 3 bước tại bước giải mã $t$.}
 Giả sử đang dịch câu ``\emph{A black dog runs}'' và Decoder ở bước $t$ chuẩn bị sinh từ tiếng Đức ``\emph{Hund}'' với trạng thái ẩn tầng trên cùng $\mathbf{h}_t \in \mathbb{R}^{d}$. Cơ chế Attention hoạt động qua ba bước liên tiếp:
 \begin{enumerate}
-    \item \textbf{Chấm điểm tương thích (\emph{alignment score}):} Đo mức độ liên quan giữa $\mathbf{h}_t$ (câu hỏi/truy vấn) và từng biểu diễn nguồn $\bar{\mathbf{h}}_s$ bằng hàm \emph{general}~\cite{luong2015effective}, trong đó ma trận học được $\mathbf{W}_a \in \mathbb{R}^{d \times 2d}$ chuyển vector $2d$ của Encoder về cùng chiều $d$ với Decoder. Cài đặt chia thêm $\sqrt{d}$ (theo ý tưởng của Transformer~\cite{NIPS2017_3f5ee243}) để tránh giá trị tích vô hướng quá lớn làm $\mathrm{softmax}$ bị bão hòa gradient:
+    \item \textbf{Chấm điểm tương thích (\emph{alignment score}):} Đo mức độ liên quan giữa $\mathbf{h}_t$ (câu hỏi/truy vấn) và từng biểu diễn nguồn $\bar{\mathbf{h}}_s$ bằng hàm \emph{general}~\cite{luong2015effective}, trong đó ma trận học được $\mathbf{W}_a \in \mathbb{R}^{d \times 2d}$ chuyển vector $2d$ của Encoder về cùng chiều $d$ với Decoder. Thước đo này thường được chia thêm $\sqrt{d}$ theo ý tưởng của Transformer~\cite{NIPS2017_3f5ee243} để tránh giá trị tích vô hướng quá lớn làm $\mathrm{softmax}$ bị bão hòa gradient:
     \begin{equation}
         \mathrm{score}(\mathbf{h}_t, \bar{\mathbf{h}}_s) = \frac{\mathbf{h}_t^\top \mathbf{W}_a \bar{\mathbf{h}}_s}{\sqrt{d}}.
         \label{eq:luong_general_score}
@@ -554,15 +659,15 @@ Khi tối ưu theo nhãn \emph{one-hot} cứng (xác suất $1$ cho token đúng
     \end{cases}
     \label{eq:label_smoothing}
 \end{equation}
-với $V$ là kích thước từ vựng đích. Ví dụ, với $\varepsilon = 0.1$, mục tiêu xác suất cho từ đúng giảm từ $100\%$ xuống xấp xỉ $90\%$, phần $10\%$ còn lại được phân bổ đều cho từ vựng đích (cài đặt qua \texttt{label\_smoothing=0.1}). Riêng khi đánh giá trên tập validation và test, $\varepsilon$ được đặt về $0$ để hàm loss phản ánh chính xác độ bất định thực và tương thích với chỉ số Perplexity.
+với $V$ là kích thước từ vựng đích. Ví dụ, với $\varepsilon = 0.1$, mục tiêu xác suất cho từ đúng giảm từ $100\%$ xuống xấp xỉ $90\%$, phần $10\%$ còn lại được phân bổ đều cho từ vựng đích. Riêng khi đánh giá trên tập validation và test, $\varepsilon$ được đặt về $0$ để hàm loss phản ánh chính xác độ bất định thực và tương thích với chỉ số Perplexity.
 
 \paragraph{Noam Learning Rate Scheduler.}
-Tốc độ học (\emph{learning rate}) kiểm soát biên độ cập nhật trọng số ở mỗi bước tối ưu. Hai mô hình LSTM hoạt động ổn định với tốc độ học khởi tạo cố định kết hợp giảm dần theo tập validation (\texttt{ReduceLROnPlateau}). Ngược lại, Transformer khá nhạy cảm với tốc độ học cao ở giai đoạn đầu do thống kê moment bậc nhất và bậc hai của bộ tối ưu Adam chưa đủ mẫu để ổn định, dễ gây dao động mạnh hoặc phân kỳ hàm mất mát. Do đó, Transformer áp dụng lịch trình \emph{Noam}~\cite{NIPS2017_3f5ee243} được cập nhật sau mỗi bước optimizer ($\text{step} \ge 1$):
+Tốc độ học (\emph{learning rate}) kiểm soát biên độ cập nhật trọng số ở mỗi bước tối ưu. Hai mô hình LSTM hoạt động ổn định với tốc độ học khởi tạo cố định kết hợp giảm dần khi sai số trên tập kiểm định chững lại. Ngược lại, Transformer khá nhạy cảm với tốc độ học cao ở giai đoạn đầu do thống kê moment bậc nhất và bậc hai của bộ tối ưu Adam chưa đủ mẫu để ổn định, dễ gây dao động mạnh hoặc phân kỳ hàm mất mát. Do đó, Transformer áp dụng lịch trình \emph{Noam}~\cite{NIPS2017_3f5ee243} được cập nhật sau mỗi bước optimizer ($\text{step} \ge 1$):
 \begin{equation}
     \mathrm{lr}(\text{step}) = \gamma \cdot d_{\text{model}}^{-0.5} \cdot \min\!\big(\text{step}^{-0.5},\; \text{step} \cdot w^{-1.5}\big),
     \label{eq:noam_lr}
 \end{equation}
-trong đó $w$ là số bước khởi động (\emph{warmup}) và $\gamma$ là hệ số tỷ lệ. Công thức tạo thành hai pha rõ rệt (Hình~\ref{fig:noam_scheduler}): trong $w$ bước đầu, tốc độ học \emph{tăng tuyến tính} từ $0$ lên cực đại để mô hình ổn định dần hướng gradient; sau bước $w$, tốc độ học \emph{suy giảm chậm} theo tỷ lệ $\text{step}^{-0.5}$ nhằm thu hẹp bước cập nhật và hội tụ mịn hơn. Với cấu hình \texttt{configs/transformer.yaml} ($d_{\text{model}} = 256$, $w = 2000$, $\gamma = 1.0$), giá trị đỉnh đạt $\approx 1.40 \times 10^{-3}$ tại bước $2000$.
+trong đó $w$ là số bước khởi động (\emph{warmup}) và $\gamma$ là hệ số tỷ lệ. Công thức tạo thành hai pha rõ rệt (Hình~\ref{fig:noam_scheduler}): trong $w$ bước đầu, tốc độ học \emph{tăng tuyến tính} từ $0$ lên cực đại để mô hình ổn định dần hướng gradient; sau bước $w$, tốc độ học \emph{suy giảm chậm} theo tỷ lệ $\text{step}^{-0.5}$ nhằm thu hẹp bước cập nhật và hội tụ mịn hơn. Chẳng hạn với $d_{\text{model}} = 256$, $w = 2000$ và $\gamma = 1.0$, giá trị đỉnh đạt $\approx 1.40 \times 10^{-3}$ tại bước $2000$.
 
 \begin{figure}[H]
     \centering
@@ -604,7 +709,7 @@ trong đó $w$ là số bước khởi động (\emph{warmup}) và $\gamma$ là 
         \node[font=\scriptsize\bfseries, text=orange!75!black, align=center] at (1.25, 0.45) {Warmup\\tuyến tính};
         \node[font=\scriptsize\bfseries, text=blue!70!black, align=center] at (6.5, 2.35) {Suy giảm $\propto \text{step}^{-0.5}$};
     \end{tikzpicture}
-    \caption{Đường cong Noam Learning Rate Scheduler với $d_{\text{model}} = 256$, $w = 2000$ và $\gamma = 1.0$ (khớp cấu hình \texttt{configs/transformer.yaml}).}
+    \caption{Minh họa đường cong Noam Learning Rate Scheduler với $d_{\text{model}} = 256$, $w = 2000$ và $\gamma = 1.0$.}
     \label{fig:noam_scheduler}
 \end{figure}
 
@@ -614,7 +719,7 @@ trong đó $w$ là số bước khởi động (\emph{warmup}) và $\gamma$ là 
 \paragraph{Autoregressive Decoding và Beam Search.}
 Ở giai đoạn suy luận, câu đích chưa có sẵn nên mô hình sinh tự hồi quy (\emph{autoregressive}): khởi đầu từ token \texttt{<SOS>}, lần lượt dự đoán $\hat{y}_t$ cho tới khi gặp \texttt{<EOS>} hoặc đạt giới hạn độ dài tối đa. Chiến lược đơn giản nhất là \emph{Greedy Search}---chọn token có xác suất cao nhất tại từng bước. Dù nhanh, cách tiếp cận tham lam này dễ bỏ lỡ bản dịch tối ưu toàn cục, vì một từ có xác suất thấp hơn đôi chút ở bước đầu có thể kết hợp thành cả câu tự nhiên và chính xác hơn ở phía sau.
 
-\emph{Beam Search} khắc phục hạn chế trên bằng cách duy trì đồng thời $B$ giả thuyết (beams) có tổng log-xác suất cao nhất tại mỗi bước (báo cáo sử dụng $B = 4$). Tuy nhiên, vì $P(y_t \mid \cdot) \in (0, 1]$ nên $\log P \le 0$; câu càng dài thì càng có nhiều số hạng âm được cộng dồn, khiến Beam Search thuần có thiên hướng chọn câu ngắn. Để cân bằng, mã nguồn chuẩn hóa điểm của từng giả thuyết $Y$ bằng hệ số điều chỉnh độ dài (\emph{Length Penalty}) theo công thức của Google NMT với $\alpha = 0.6$:
+\emph{Beam Search} khắc phục hạn chế trên bằng cách duy trì đồng thời $B$ giả thuyết có tổng log-xác suất cao nhất tại mỗi bước. Tuy nhiên, vì $P(y_t \mid \cdot) \in (0, 1]$ nên $\log P \le 0$; câu càng dài thì càng có nhiều số hạng âm được cộng dồn, khiến Beam Search thuần có thiên hướng chọn câu ngắn. Để cân bằng, điểm của từng giả thuyết $Y$ được chuẩn hóa bằng hệ số điều chỉnh độ dài (\emph{Length Penalty}) theo công thức của Google NMT với $\alpha \in [0, 1]$, thường chọn $\alpha = 0.6$:
 \begin{equation}
     S(Y) = \frac{\sum_{t=1}^{|Y|} \log P(y_t \mid y_{<t}, X)}{\mathrm{LP}(|Y|)},
     \qquad
@@ -624,20 +729,20 @@ trong đó $w$ là số bước khởi động (\emph{warmup}) và $\gamma$ là 
 Khi $\alpha = 0$, $\mathrm{LP}(|Y|) = 1$ và điểm số quay về tổng log-xác suất thông thường; khi $\alpha > 0$, mẫu số tăng dần theo độ dài $|Y|$ giúp các bản dịch đầy đủ không bị bất lợi so với các bản dịch quá ngắn.
 
 \paragraph{Các độ đo đánh giá.}
-Để đánh giá toàn diện cả khả năng mô hình hóa xác suất lẫn chất lượng bản dịch thực tế, báo cáo sử dụng ba nhóm độ đo cài đặt trong \texttt{src/evaluation/metrics.py}:
+Để đánh giá toàn diện cả khả năng mô hình hóa xác suất lẫn chất lượng bản dịch thực tế, bài toán dịch máy sử dụng ba nhóm độ đo chính:
 \begin{itemize}
-    \item \textbf{Perplexity (PPL):} Là lũy thừa của Cross-Entropy loss khi tắt Label Smoothing ($\varepsilon = 0$), được chặn ngưỡng loss tại $20$ để tránh tràn số:
+    \item \textbf{Perplexity (PPL):} Là lũy thừa của Cross-Entropy loss khi tắt Label Smoothing ($\varepsilon = 0$):
     \begin{equation}
         \mathrm{PPL} = \exp(\mathcal{L}_{\text{CE}}).
         \label{eq:perplexity}
     \end{equation}
     Về mặt diễn giải, PPL biểu thị số lượng lựa chọn từ trung bình mà mô hình đang phân vân ở mỗi bước dự đoán (ví dụ $\mathrm{PPL} = 5$ tương đương mức độ bất định khi chọn ngẫu nhiên giữa $5$ từ đồng khả năng). Do đó, giá trị PPL càng thấp chứng tỏ mô hình ước lượng phân phối từ đích càng chính xác.
-    \item \textbf{Corpus BLEU-$1..4$ và Brevity Penalty:} Trong khi PPL đánh giá xác suất từng token theo Teacher Forcing, BLEU~\cite{papineni2002bleu} đo trực tiếp mức độ tương đồng của bản dịch hoàn chỉnh với câu tham chiếu gốc (không thay thế từ ngoài từ vựng bằng \texttt{<UNK>}). Cụ thể, độ chính xác $n$-gram đã cắt ngưỡng (\emph{clipped precision}) giới hạn số lần đếm mỗi cụm $n$ từ theo số lần thực sự xuất hiện trong câu tham chiếu, ngăn mô hình lặp từ vô nghĩa (chẳng hạn lặp ``\emph{the the the}'') để tăng điểm giả:
+    \item \textbf{Corpus BLEU-$1..4$ và Brevity Penalty:} Trong khi PPL đánh giá xác suất từng token theo Teacher Forcing, BLEU~\cite{papineni2002bleu} đo trực tiếp mức độ tương đồng của bản dịch hoàn chỉnh với câu tham chiếu gốc. Cụ thể, độ chính xác $n$-gram đã cắt ngưỡng (\emph{clipped precision}) giới hạn số lần đếm mỗi cụm $n$ từ theo số lần thực sự xuất hiện trong câu tham chiếu, ngăn mô hình lặp từ vô nghĩa (chẳng hạn lặp ``\emph{the the the}'') để tăng điểm giả:
     \begin{equation}
         p_n = \frac{\sum_{i} \sum_{g \in H_i} \min\!\big(c_{H_i}(g),\, c_{R_i}(g)\big)}{\sum_{i} \sum_{g \in H_i} c_{H_i}(g)},
         \label{eq:clipped_precision}
     \end{equation}
-    trong đó $c_{H_i}(g)$ và $c_{R_i}(g)$ là tần suất $n$-gram $g$ trong câu dịch $H_i$ và câu tham chiếu $R_i$. Khi một bậc $n$-gram không có lượt khớp nào trên tập con nhỏ, mã nguồn áp dụng làm mượt cộng $1$ nhẹ $p_n = 1/(\text{tổng}_n + 1)$. Nhằm tránh tình trạng dịch quá ngắn chỉ để giữ precision cao, BLEU nhân thêm hệ số phạt độ dài (\emph{Brevity Penalty}, BP) tính trên tổng độ dài bản dịch $c$ và tổng độ dài tham chiếu $r$:
+    trong đó $c_{H_i}(g)$ và $c_{R_i}(g)$ là tần suất $n$-gram $g$ trong câu dịch $H_i$ và câu tham chiếu $R_i$. Khi một bậc $n$-gram không có lượt khớp nào trên tập con nhỏ, phép tính thường áp dụng làm mượt cộng $1$ nhẹ $p_n = 1/(\text{tổng}_n + 1)$ để tránh tích xác suất bị triệt tiêu về $0$. Nhằm tránh tình trạng dịch quá ngắn chỉ để giữ precision cao, BLEU nhân thêm hệ số phạt độ dài (\emph{Brevity Penalty}, BP) tính trên tổng độ dài bản dịch $c$ và tổng độ dài tham chiếu $r$:
     \begin{equation}
         \mathrm{BP} =
         \begin{cases}
