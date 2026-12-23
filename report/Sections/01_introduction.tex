@@ -25,13 +25,3 @@ Báo cáo tập trung làm rõ cả về mặt lý thuyết lẫn thực nghiệ
     \item \textbf{Đánh đổi về tốc độ và bộ nhớ:} Việc loại bỏ \emph{recurrence} giúp Transformer tăng tốc quá trình Training bao nhiêu lần, và kéo theo sự đánh đổi gì về \emph{Peak VRAM} cũng như tốc độ \emph{Autoregressive Inference} (khi chưa dùng \emph{KV Cache})?
     \item \textbf{Vai trò các thành phần nội tại của Transformer:} \emph{Positional Encoding} (Sinusoidal, Learned, None), \emph{Multi-Head Attention} (8 heads so với 1 head) và vị trí chuẩn hóa (\emph{Pre-Norm} so với \emph{Post-Norm}) ảnh hưởng cụ thể thế nào đến độ ổn định hội tụ và chất lượng bản dịch?
 \end{enumerate}
-
-\subsection{Phạm vi cài đặt và đóng góp chính}
-\label{subsec:scope_contributions}
-
-Toàn bộ thí nghiệm được triển khai thống nhất bằng PyTorch với ba nội dung chính:
-\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
-    \item \textbf{Cài đặt \emph{from scratch} ba kiến trúc:} Tự cài đặt \textbf{LSTM Seq2Seq}, \textbf{LSTM + Luong Attention} (Bidirectional Encoder) và \textbf{Transformer} (tách module theo từng khối lý thuyết, không dùng \texttt{nn.Transformer}).
-    \item \textbf{So sánh công bằng trên Multi30k ($\text{EN} \rightarrow \text{DE}$):} Thực hiện EDA để chọn Hyperparameter và đánh giá cả ba mô hình trên cùng tập dữ liệu, \emph{vocabulary}, \emph{random seed}, \emph{effective batch size}, \emph{Label Smoothing} và \emph{Beam Search}, đo đạc theo \emph{BLEU-1..4}, \emph{Perplexity}, \emph{Token Accuracy}, tốc độ Training/Inference, \emph{Peak VRAM}, hiệu năng theo độ dài câu và bản dịch mẫu.
-    \item \textbf{Phân tích Transformer và Ablation Study:} Trực quan hóa \emph{Sinusoidal Positional Encoding}, \emph{Self-Attention}, \emph{Cross-Attention} (đối chiếu với Alignment của LSTM + Attention), vai trò từng head và 4 thí nghiệm \emph{Ablation Study} (\texttt{pe\_learned}, \texttt{pe\_none}, \texttt{heads\_1}, \texttt{post\_norm}).
-\end{itemize}
