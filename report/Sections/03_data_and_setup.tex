@@ -6,7 +6,7 @@
 \subsection{Bộ dữ liệu Multi30k và quy trình tiền xử lý}
 \label{subsec:dataset}
 
-Các thí nghiệm trong báo cáo sử dụng bộ dữ liệu dịch máy song song \emph{Multi30k} theo chiều Anh $\rightarrow$ Đức, gồm các câu mô tả hình ảnh ngắn gọn nhưng đa dạng về cụm danh từ, giới từ và trật tự từ. Bộ dữ liệu được chia thành ba phần tách biệt theo chuẩn đánh giá: \texttt{train} gồm $29{,}000$ cặp câu, \texttt{val} gồm $1{,}014$ cặp câu và \texttt{test\_2016\_flickr} gồm $1{,}000$ cặp câu.
+Các thí nghiệm trong báo cáo sử dụng bộ dữ liệu dịch máy song song \emph{Multi30k}~\cite{elliott2016multi30k} theo chiều Anh $\rightarrow$ Đức, gồm các câu mô tả hình ảnh ngắn gọn nhưng đa dạng về cụm danh từ, giới từ và trật tự từ. Bộ dữ liệu được chia thành ba phần tách biệt theo chuẩn đánh giá: \texttt{train} gồm $29{,}000$ cặp câu, \texttt{val} gồm $1{,}014$ cặp câu và \texttt{test\_2016\_flickr} gồm $1{,}000$ cặp câu.
 
 Để bảo đảm nhất quán giữa ba mô hình và tránh \emph{data leakage}, dữ liệu thô đi qua bốn bước tiền xử lý sau:
 \begin{enumerate}[leftmargin=*, itemsep=2pt, topsep=3pt]
