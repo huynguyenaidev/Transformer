@@ -1,6 +1,8 @@
 # Transformer
 
-Repo trước đó đã làm về Transformer trước tháng 12: https://github.com/huynguyenaidev/DATH-GROUP1-TVL.git
+Link Repo hiện tại: https://github.com/huynguyenaidev/Transformer
+
+Repo trước đó đã làm về Transformer trước tháng 12: https://github.com/huynguyenaidev/DATH-GROUP1-TVL
 
 So sánh hiệu năng giữa **LSTM thuần**, **LSTM + Attention** và **Transformer** bằng PyTorch, kèm báo cáo phân tích sâu kiến trúc Transformer.
 
