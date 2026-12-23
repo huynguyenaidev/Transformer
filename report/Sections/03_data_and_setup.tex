@@ -1,0 +1,23 @@
+% ===== Section 3: Khám phá dữ liệu và thiết lập thực nghiệm =====
+
+\section{Khám phá dữ liệu và thiết lập thực nghiệm}
+\label{sec:data_setup}
+
+\subsection{Bộ dữ liệu Multi30k và quy trình tiền xử lý}
+\label{subsec:dataset}
+\leavevmode
+% - Tập train (29,000) / val (1,014) / test (1,000), EN -> DE
+% - Tokenize Unicode, giữ chữ hoa danh từ tiếng Đức (tgt_lowercase = false)
+
+\subsection{Exploratory Data Analysis (EDA) và cơ sở chọn Hyperparameter}
+\label{subsec:eda}
+\leavevmode
+% - Phân bố độ dài (eda_length_distribution.png) -> chọn max_seq_len = 64
+% - Zipf & OOV rate (eda_zipf_coverage.png, eda_oov_rate.png) -> chọn min_freq = 2 (vocab 5,898 / 8,050)
+% - Chi phí padding (eda_padding_overhead.png) -> lý do bắt buộc padding mask chuẩn
+
+\subsection{Cấu hình mô hình và thiết lập huấn luyện công bằng}
+\label{subsec:experimental_setup}
+\leavevmode
+% - Tiêu chí công bằng: dùng chung dữ liệu, vocab, seed=42, effective batch size 64x2=128, AMP bfloat16, label_smoothing=0.1, beam_size=4; mỗi kiến trúc dùng optimizer/scheduler chuẩn phù hợp bản chất (ReduceLROnPlateau cho LSTM vs Noam cho Transformer)
+% - Bảng kiến trúc & trainable params của 3 mô hình (LSTM, LSTM + Attention, Transformer)

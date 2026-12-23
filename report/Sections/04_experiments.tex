@@ -1,0 +1,27 @@
+% ===== Section 4: Kết quả thực nghiệm và so sánh ba mô hình =====
+
+\section{Kết quả thực nghiệm và so sánh ba mô hình}
+\label{sec:experiments}
+
+\subsection{So sánh hiệu năng tổng thể}
+\label{subsec:overall_comparison}
+\leavevmode
+% - Bảng tổng hợp từ outputs/comparison_test.csv và biểu đồ model_comparison.png
+% - So sánh BLEU-1..4, Test Loss, Perplexity, Token Accuracy giữa 3 mô hình
+
+\subsection{Quá trình hội tụ, chi phí bộ nhớ và đánh đổi tốc độ Training -- Inference}
+\label{subsec:convergence_speed}
+\leavevmode
+% - Biểu đồ loss_curves.png và so sánh Peak VRAM (liên hệ chi phí ma trận Attention O(B * H * L^2))
+% - Giải thích bằng toán: train Transformer nhanh ~3x (song song O(1)) nhưng inference chậm hơn do chưa có KV Cache (O(L^3 d))
+
+\subsection{Phân tích hiệu năng theo độ dài câu nguồn}
+\label{subsec:bleu_by_length}
+\leavevmode
+% - Biểu đồ bleu_by_length.png và bảng BLEU-4 theo 5 bucket độ dài
+% - Kiểm chứng Information Bottleneck ở LSTM và độ bền của Transformer trên câu dài (26--100)
+
+\subsection{Đánh giá định tính qua các bản dịch mẫu}
+\label{subsec:qualitative_examples}
+\leavevmode
+% - Bảng đối chiếu 3--4 câu mẫu (câu ngắn, câu dài nhiều mệnh đề, trường hợp <UNK>)

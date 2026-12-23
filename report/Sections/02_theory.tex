@@ -1,0 +1,69 @@
+% ===== Section 2: Cơ sở lý thuyết: Từ LSTM đến kiến trúc Transformer =====
+
+\section{Cơ sở lý thuyết: Từ LSTM đến kiến trúc Transformer}
+\label{sec:theory}
+
+\subsection{Hạn chế của mô hình Recurrent (RNN): LSTM và LSTM + Attention}
+\label{subsec:rnn_limitations}
+% - Viết ngắn gọn làm bệ phóng lý thuyết, chỉ rõ 2 nút thắt cốt lõi
+
+\subsubsection{LSTM Seq2Seq: Information Bottleneck và Sequential Bottleneck}
+\leavevmode
+% - Công thức tóm tắt các cổng LSTM (i_t, f_t, g_t, o_t, c_t, h_t)
+% - Information Bottleneck: nén toàn bộ chuỗi nguồn vào vector cố định h_n
+% - Sequential Bottleneck: phụ thuộc h_{t-1} -> O(n) bước tuần tự
+
+\subsubsection{LSTM + Attention: Phá vỡ Information Bottleneck}
+\leavevmode
+% - Bidirectional Encoder tạo biểu diễn hai chiều và Luong General Attention: score(h_t, h_s) = (h_t^T W_a h_s) / sqrt(d)
+% - Context vector động c_t phá vỡ nén cứng nhưng vẫn giữ O(n) tuần tự
+
+\subsection{Kiến trúc Transformer}
+\label{subsec:transformer_architecture}
+% - Trọng tâm lý thuyết: giải thích ngắn gọn từng thành phần bằng toán
+
+\subsubsection{Tổng quan kiến trúc Encoder--Decoder}
+\leavevmode
+% - Cấu trúc stack N lớp Encoder/Decoder và luồng tensor shape (B, L, d_model)
+
+\subsubsection{Token Embedding và Positional Encoding}
+\leavevmode
+% - Hệ số sqrt(d_model): cân bằng phương sai Token Embedding với Positional Encoding
+% - Tính bất biến hoán vị của Self-Attention: Attn(PX) = P Attn(X)
+% - Sinusoidal PE (biến đổi tuyến tính dạng ma trận quay cho khoảng cách tương đối) vs Learned PE
+
+\subsubsection{Scaled Dot-Product Attention}
+\leavevmode
+% - Giải thích Var(q^T k) = d_k -> chia sqrt(d_k) tránh bão hòa softmax và vanishing gradient
+
+\subsubsection{Multi-Head Attention}
+\leavevmode
+% - Tách h không gian con d_k = d_model / h để attend nhiều quan hệ song song với FLOPs không đổi
+
+\subsubsection{Padding Mask và Causal Mask}
+\leavevmode
+% - Cộng -inf trước softmax để loại <PAD> và chặn rò rỉ token tương lai khi train song song Decoder
+
+\subsubsection{Residual Connection, Layer Normalization và Position-wise FFN}
+\leavevmode
+% - Pre-Norm vs Post-Norm theo đường truyền gradient (Xiong et al., 2020)
+% - Position-wise FFN (d_model -> 4 d_model -> d_model) bổ sung biến đổi phi tuyến theo vị trí
+
+\subsection{Phân tích độ phức tạp tính toán: Self-Attention và LSTM}
+\label{subsec:complexity}
+\leavevmode
+% - Bảng so sánh: Complexity per Layer O(n^2 d) vs O(n d^2), Sequential Ops O(1) vs O(n), Max Path Length O(1) vs O(n)
+% - Liên hệ trực tiếp chế độ n << d trên Multi30k
+
+\subsection{Cơ chế huấn luyện, Decoding và đánh giá}
+\label{subsec:training_decoding}
+
+\subsubsection{Teacher Forcing, Label Smoothing và Noam Learning Rate Scheduler}
+\leavevmode
+% - Teacher Forcing: song song hóa qua Causal Mask ở Transformer so với tuần tự ở LSTM (exposure bias khi chuyển sang inference)
+% - Label Smoothing (epsilon = 0.1) chống overconfidence và phân kỳ logits
+% - Noam Scheduler: warmup tuyến tính ổn định Adam + decay theo step^{-0.5}
+
+\subsubsection{Beam Search, Length Penalty và các Metrics đánh giá}
+\leavevmode
+% - Autoregressive Decoding với Google NMT length penalty (alpha = 0.6), Perplexity, Corpus BLEU-1..4 và Brevity Penalty

@@ -1,0 +1,33 @@
+% ===== Section 5: Phân tích chuyên sâu kiến trúc Transformer và Ablation Study =====
+
+\section{Phân tích chuyên sâu kiến trúc Transformer và Ablation Study}
+\label{sec:transformer_analysis}
+
+\subsection{Trực quan hóa Sinusoidal Positional Encoding}
+\label{subsec:vis_pe}
+\leavevmode
+% - Biểu đồ transformer_positional_encoding.png
+% - Phân tích phổ tần số sin/cos và tính đối xứng giảm dần của Cosine Similarity theo |i - j|
+
+\subsection{Trực quan hóa cơ chế Attention}
+\label{subsec:vis_attention}
+\leavevmode
+% - Encoder Self-Attention (transformer_encoder_self_attention.png)
+% - Decoder Cross-Attention (transformer_cross_attention.png) đối chiếu với lstm_attn_attention_heatmap.png
+% - Multi-Head Attention Grid (transformer_multihead_attention.png): phân công vai trò giữa 8 heads
+
+\subsection{Ablation Study: Đánh giá tác động của từng thành phần}
+\label{subsec:ablation}
+% - Bảng outputs/ablation_transformer.csv, hình transformer_ablation.png và transformer_ablation_loss_curves.png
+
+\subsubsection{Ảnh hưởng của Positional Encoding (Sinusoidal, Learned, None)}
+\leavevmode
+% - Phân tích pe_none (-9.54 BLEU-4) và pe_learned (-3.01 BLEU-4)
+
+\subsubsection{Ảnh hưởng của Multi-Head Attention (8 Heads vs 1 Head)}
+\leavevmode
+% - Phân tích heads_1 (-1.78 BLEU-4) với cùng số lượng tham số
+
+\subsubsection{So sánh Pre-Norm và Post-Norm}
+\leavevmode
+% - Phân tích đối chiếu: Post-Norm có PPL tốt hơn (4.19 vs 4.45) nhưng hội tụ chậm hơn và BLEU-4 thấp hơn (36.90 vs 37.80)
