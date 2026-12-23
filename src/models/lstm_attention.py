@@ -45,10 +45,10 @@ def _normalize_src_mask(src_mask: Tensor, src_len: int) -> Tensor:
 class LuongAttention(nn.Module):
     """Global Luong Attention (Luong et al., 2015) với 3 hàm tính điểm.
 
-    Hỗ trợ:
-    - ``"dot"``: ``h_t^T h_s`` (yêu cầu ``dec_hidden_dim == enc_output_dim``)
-    - ``"general"``: ``h_t^T W_a h_s``
-    - ``"concat"``: ``v_a^T tanh(W_a [h_t; h_s])``
+    Hỗ trợ (có chia hệ số ``1 / sqrt(d)`` cho ``dot`` và ``general`` để ổn định softmax):
+    - ``"dot"``: ``(h_t^T h_s) / sqrt(d)`` (yêu cầu ``dec_hidden_dim == enc_output_dim``)
+    - ``"general"``: ``(h_t^T W_a h_s) / sqrt(d)``
+    - ``"concat"``: ``v_a^T tanh(W_q h_t + W_k h_s)``
     """
 
     def __init__(

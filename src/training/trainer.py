@@ -163,6 +163,7 @@ class Trainer:
         self.optimizer.zero_grad(set_to_none=True)
 
         total_loss = 0.0
+        total_tokens = 0
         num_batches = len(train_loader)
         if num_batches == 0:
             return 0.0
@@ -172,7 +173,9 @@ class Trainer:
             tgt = tgt.to(self.device, non_blocking=True)
 
             loss = self._compute_loss(src, tgt)
-            total_loss += float(loss.item())
+            valid_tokens = int((tgt[:, 1:] != self.pad_idx).sum().item())
+            total_loss += float(loss.item()) * valid_tokens
+            total_tokens += valid_tokens
 
             # Chuẩn hóa loss theo số batch thực tế trong cửa sổ accumulation cuối
             remainder = num_batches % self.accum_steps
@@ -184,7 +187,7 @@ class Trainer:
             if batch_idx % self.accum_steps == 0 or batch_idx == num_batches:
                 self._optimizer_step()
 
-        return total_loss / num_batches
+        return (total_loss / total_tokens) if total_tokens > 0 else 0.0
 
     @torch.no_grad()
     def validate(self, val_loader: DataLoader[tuple[Tensor, Tensor]]) -> float:
@@ -199,6 +202,7 @@ class Trainer:
         """
         self.model.eval()
         total_loss = 0.0
+        total_tokens = 0
         num_batches = len(val_loader)
         if num_batches == 0:
             return 0.0
@@ -207,9 +211,11 @@ class Trainer:
             src = src.to(self.device, non_blocking=True)
             tgt = tgt.to(self.device, non_blocking=True)
             loss = self._compute_loss(src, tgt, criterion=self.val_criterion)
-            total_loss += float(loss.item())
+            valid_tokens = int((tgt[:, 1:] != self.pad_idx).sum().item())
+            total_loss += float(loss.item()) * valid_tokens
+            total_tokens += valid_tokens
 
-        return total_loss / num_batches
+        return (total_loss / total_tokens) if total_tokens > 0 else 0.0
 
     def _current_lr(self) -> float:
         """Lấy learning rate hiện tại của param group đầu tiên.
@@ -230,8 +236,10 @@ class Trainer:
         """Chạy toàn bộ quá trình huấn luyện qua ``epochs`` epochs.
 
         Args:
-            train_loader: DataLoader cho tập huấn luyện.
-            val_loader: DataLoader cho tập validation.
+            train_loader: DataLoader tập huấn luyện, sinh các batch ``(src, tgt)`` có
+                shape lần lượt ``(batch_size, src_len)`` và ``(batch_size, tgt_len)``.
+            val_loader: DataLoader tập validation, sinh các batch ``(src, tgt)`` có
+                shape lần lượt ``(batch_size, src_len)`` và ``(batch_size, tgt_len)``.
             epochs: Số lượng epoch tối đa.
             verbose: Có in log tiến độ sau mỗi epoch ra terminal hay không.
             resume_from: Đường dẫn checkpoint (ví dụ: ``last.pt``) để tiếp tục

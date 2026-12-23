@@ -182,8 +182,9 @@ def plot_positional_encoding_analysis(
     axes[0].axvline(split_x - 0.5, color="black", linestyle="--", linewidth=1.2)
     axes[0].text(
         split_x * 0.5,
-        -2.2,
+        1.015,
         "sin (chiều chẵn)",
+        transform=axes[0].get_xaxis_transform(),
         ha="center",
         va="bottom",
         fontsize=9.5,
@@ -191,21 +192,22 @@ def plot_positional_encoding_analysis(
     )
     axes[0].text(
         split_x + cos_part.shape[1] * 0.5,
-        -2.2,
+        1.015,
         "cos (chiều lẻ)",
+        transform=axes[0].get_xaxis_transform(),
         ha="center",
         va="bottom",
         fontsize=9.5,
         fontweight="bold",
     )
     fig.colorbar(im0, ax=axes[0], fraction=0.046, pad=0.04)
-    axes[0].set_title(f"Sinusoidal Positional Encoding (L={max_seq_len}, d={d_model})", pad=18)
+    axes[0].set_title(f"Sinusoidal Positional Encoding (L={max_seq_len}, d={d_model})", pad=26)
     axes[0].set_xlabel("Chỉ số chiều đã nhóm (sin | cos)")
     axes[0].set_ylabel("Vị trí token (pos)")
 
     im1 = axes[1].imshow(sim_matrix, cmap="viridis", aspect="equal", vmin=-0.2, vmax=1.0)
     fig.colorbar(im1, ax=axes[1], fraction=0.046, pad=0.04)
-    axes[1].set_title("Cosine Similarity giữa các vector vị trí", pad=18)
+    axes[1].set_title("Cosine Similarity giữa các vector vị trí", pad=26)
     axes[1].set_xlabel("Vị trí j")
     axes[1].set_ylabel("Vị trí i")
 

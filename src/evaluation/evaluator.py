@@ -264,12 +264,12 @@ class Evaluator:
                 logits: Tensor = self.model(src, tgt_in)
                 loss = self.criterion(logits.reshape(-1, logits.shape[-1]), tgt_out.reshape(-1))
 
-            total_loss += float(loss.item())
             correct, count = compute_token_accuracy(logits, tgt_out, pad_idx=self.pad_idx)
+            total_loss += float(loss.item()) * count
             total_correct += correct
             total_tokens += count
 
-        avg_loss = total_loss / num_batches
+        avg_loss = (total_loss / total_tokens) if total_tokens > 0 else 0.0
         acc = (total_correct / total_tokens * 100.0) if total_tokens > 0 else 0.0
         return {
             "loss": round(avg_loss, 6),
@@ -296,7 +296,9 @@ class Evaluator:
         ``tgt_sentences``/``src_sentences`` và tokenizer tương ứng.
 
         Args:
-            dataloader: DataLoader tập test/validation (cần giữ ``shuffle=False``).
+            dataloader: DataLoader tập test/validation (cần giữ ``shuffle=False``),
+                sinh các batch ``(src, tgt)`` có shape lần lượt
+                ``(batch_size, src_len)`` và ``(batch_size, tgt_len)``.
             max_decode_len: Độ dài câu dịch tối đa khi giải mã.
             beam_size: Kích thước beam (``1`` = Greedy Search, ``> 1`` = Beam Search).
             length_penalty: Hệ số điều chỉnh độ dài cho Beam Search.
