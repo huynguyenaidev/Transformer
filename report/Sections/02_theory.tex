@@ -11,7 +11,7 @@ Trong bài toán dịch máy thần kinh (\emph{Neural Machine Translation}, NMT
 \subsubsection{Từ RNN đến LSTM Seq2Seq: Information Bottleneck và Sequential Bottleneck}
 \leavevmode
 
-\paragraph{1. Mạng nơ-ron hồi quy (RNN) và hạn chế nhớ xa.}
+\paragraph{1. Mạng nơ-ron hồi quy (RNN) và hạn chế.}
 Khác với mạng truyền thẳng thông thường vốn xử lý từng đầu vào độc lập, RNN duy trì một \emph{trạng thái ẩn} $\mathbf{h}_t \in \mathbb{R}^{d}$ đóng vai trò bản tóm tắt của tất cả các từ đã đọc tính đến bước $t$. Khi nhận vector biểu diễn của từ hiện tại $\mathbf{x}_t \in \mathbb{R}^{d_{\text{in}}}$ cùng trạng thái trước đó $\mathbf{h}_{t-1}$, RNN cập nhật:
 \begin{equation}
     \mathbf{h}_t = \tanh\!\big(\mathbf{W}_{xh}\mathbf{x}_t + \mathbf{W}_{hh}\mathbf{h}_{t-1} + \mathbf{b}_h\big),
@@ -26,7 +26,7 @@ Hạn chế lớn nhất của RNN nằm ở quá trình lan truyền ngược t
 \end{equation}
 Vì mỗi thừa số đều chứa phép nhân với $\mathbf{W}_{hh}$ và đạo hàm $\tanh'(\cdot) \in (0, 1]$, tích này thường giảm nhanh theo hàm mũ về $0$ (\emph{vanishing gradient}) hoặc tăng vọt không kiểm soát (\emph{exploding gradient}) khi $n$ lớn. Hệ quả là RNN thuần gần như không thể học được mối liên hệ giữa những từ nằm cách xa nhau trong câu.
 
-\paragraph{2. Mạng LSTM: Bổ sung ô nhớ và cơ chế cổng.}
+\paragraph{2. Mạng LSTM.}
 Để khắc phục hiện tượng tiêu biến gradient, Hochreiter và Schmidhuber~\cite{hochreiter1997lstm} đề xuất \emph{Long Short-Term Memory} (LSTM). Ý tưởng trung tâm là tách bộ nhớ tại mỗi bước $t$ thành hai vector riêng: \emph{trạng thái ô nhớ} $\mathbf{c}_t \in \mathbb{R}^{d}$ (lưu giữ thông tin dài hạn chạy xuyên suốt chuỗi) và \emph{trạng thái ẩn} $\mathbf{h}_t \in \mathbb{R}^{d}$ (đại diện cho thông tin ngắn hạn được xuất ra ở bước $t$). Việc cập nhật $\mathbf{c}_t$ và $\mathbf{h}_t$ được kiểm soát bởi ba cổng (\emph{gate}) với hàm kích hoạt sigmoid $\sigma(\cdot) \in (0, 1)$ (giá trị gần $0$ tương ứng ``đóng/chặn'', gần $1$ tương ứng ``mở/giữ nguyên'') và phép nhân từng phần tử $\odot$:
 \begin{align}
     \mathbf{f}_t &= \sigma\!\big(\mathbf{W}_{xf}\mathbf{x}_t + \mathbf{W}_{hf}\mathbf{h}_{t-1} + \mathbf{b}_f\big)
