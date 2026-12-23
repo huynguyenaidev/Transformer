@@ -46,7 +46,7 @@ from src.data import (  # noqa: E402
     tokenize_text,
 )
 from src.evaluation import Evaluator  # noqa: E402
-from src.evaluation.visualize import plot_attention_heatmap  # noqa: E402
+from src.evaluation.visualize import plot_attention_heatmap, plot_loss_curves  # noqa: E402
 from src.models import build_model  # noqa: E402
 from src.models.transformer.embeddings import SinusoidalPositionalEncoding  # noqa: E402
 from src.training import EarlyStopping, Trainer, build_scheduler  # noqa: E402
@@ -383,6 +383,8 @@ def visualize_transformer_attentions(
         save_path=graphics_dir / "transformer_encoder_self_attention.png",
         title="Transformer Encoder Self-Attention (Layer cuối, trung bình các heads)",
         head_idx=None,
+        xlabel="Source / Key tokens",
+        ylabel="Source / Query tokens",
     )
     multihead_path = plot_multihead_attention_grid(
         attention=dec_last_cross,
@@ -469,6 +471,48 @@ def plot_ablation_comparison(
     fig.savefig(out_path, dpi=220, bbox_inches="tight")
     plt.close(fig)
     return out_path
+
+
+def plot_ablation_loss_curves(
+    base_output_dir: Path,
+    variants: Sequence[str],
+    save_path: str | Path = "report/Graphics/transformer_ablation_loss_curves.png",
+) -> Path | None:
+    """Vẽ đường cong Train & Validation Loss cho Baseline và các biến thể Ablation.
+
+    Đọc ``history.json`` từ ``base_output_dir`` và ``outputs/ablation/<variant>/``
+    (bỏ qua các biến thể chưa có file lịch sử huấn luyện).
+
+    Args:
+        base_output_dir: Thư mục output của Transformer baseline (ví dụ: ``outputs/transformer``).
+        variants: Danh sách tên biến thể ablation cần vẽ.
+        save_path: Đường dẫn lưu ảnh PNG đầu ra.
+
+    Returns:
+        Đường dẫn ``Path`` tới file ảnh đã lưu, hoặc ``None`` nếu không có lịch sử hợp lệ.
+    """
+    histories: dict[str, list[dict[str, Any]]] = {}
+
+    base_hist_path = base_output_dir / "history.json"
+    if base_hist_path.is_file():
+        histories["Baseline (Sinusoidal, Pre-Norm, 8H)"] = json.loads(
+            base_hist_path.read_text(encoding="utf-8")
+        )
+
+    for variant_name in variants:
+        var_hist_path = Path("outputs/ablation") / variant_name / "history.json"
+        if var_hist_path.is_file():
+            label = ABLATION_DISPLAY_NAMES.get(variant_name, variant_name).replace("\n", " ")
+            histories[label] = json.loads(var_hist_path.read_text(encoding="utf-8"))
+
+    if not histories:
+        return None
+
+    return plot_loss_curves(
+        histories=histories,
+        save_path=save_path,
+        title="Train & Validation Loss — Transformer Ablation Study",
+    )
 
 
 def run_ablation_study(
@@ -736,8 +780,15 @@ def run_ablation_study(
         rows,
         save_path=graphics_dir / "transformer_ablation.png",
     )
+    loss_fig_path = plot_ablation_loss_curves(
+        base_output_dir=base_out_dir,
+        variants=variants,
+        save_path=graphics_dir / "transformer_ablation_loss_curves.png",
+    )
     print(f"\nĐã xuất bảng ablation: {csv_path}")
     print(f"Đã xuất biểu đồ ablation: {fig_path}")
+    if loss_fig_path is not None:
+        print(f"Đã xuất biểu đồ loss ablation: {loss_fig_path}")
     return rows
 
 
@@ -806,6 +857,16 @@ def main() -> None:
                 save_path=graphics_dir / "transformer_ablation.png",
             )
             print(f"Đã vẽ lại biểu đồ ablation từ '{ablation_csv}': {abl_fig}")
+            existing_variants = [
+                str(r["variant"]) for r in existing_rows if str(r["variant"]) != "baseline"
+            ]
+            abl_loss_fig = plot_ablation_loss_curves(
+                base_output_dir=output_dir,
+                variants=existing_variants,
+                save_path=graphics_dir / "transformer_ablation_loss_curves.png",
+            )
+            if abl_loss_fig is not None:
+                print(f"Đã xuất biểu đồ loss ablation: {abl_loss_fig}")
 
 
 if __name__ == "__main__":

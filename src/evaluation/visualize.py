@@ -206,6 +206,8 @@ def plot_attention_heatmap(
     title: str = "Attention Heatmap",
     head_idx: int | None = None,
     vmax: float | None = None,
+    xlabel: str = "Source / Key tokens",
+    ylabel: str = "Target / Query tokens",
 ) -> Path:
     """Vẽ Attention Heatmap cho một head cụ thể hoặc trung bình qua tất cả heads.
 
@@ -220,6 +222,8 @@ def plot_attention_heatmap(
             nếu ``None`` sẽ lấy trung bình trên chiều heads.
         vmax: Giá trị trần cho thang màu. Nếu ``None``, tự động co giãn theo
             giá trị lớn nhất của ma trận để tăng độ tương phản.
+        xlabel: Nhãn trục X (mặc định ``"Source / Key tokens"``).
+        ylabel: Nhãn trục Y (mặc định ``"Target / Query tokens"``).
 
     Returns:
         Đường dẫn ``Path`` tới file ảnh đã lưu.
@@ -250,8 +254,8 @@ def plot_attention_heatmap(
     ax.set_xticklabels(src_tokens, rotation=45, ha="right", fontsize=9.5)
     ax.set_yticks(range(len(tgt_tokens)))
     ax.set_yticklabels(tgt_tokens, fontsize=9.5)
-    ax.set_xlabel("Source / Key tokens", fontsize=10.5)
-    ax.set_ylabel("Target / Query tokens", fontsize=10.5)
+    ax.set_xlabel(xlabel, fontsize=10.5)
+    ax.set_ylabel(ylabel, fontsize=10.5)
     ax.set_title(title, fontsize=11.5, fontweight="bold", pad=10)
 
     fig.tight_layout()

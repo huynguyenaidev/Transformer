@@ -19,12 +19,12 @@ from typing import Any
 os.environ.setdefault("TRITON_DEFAULT_FP_FUSION", "1")
 
 import torch
-import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from scripts.train import load_yaml_config  # noqa: E402
 from src.data import (  # noqa: E402
     TranslationDataset,
     create_translation_dataloader,
@@ -120,29 +120,6 @@ def parse_args() -> argparse.Namespace:
         help="Câu nguồn tùy chỉnh để vẽ Attention Heatmap (ghi đè --attention-sample-idx).",
     )
     return parser.parse_args()
-
-
-def load_yaml_config(path: str | Path) -> dict[str, Any]:
-    """Đọc file cấu hình YAML.
-
-    Args:
-        path: Đường dẫn file YAML.
-
-    Returns:
-        Dictionary cấu hình thí nghiệm.
-
-    Raises:
-        FileNotFoundError: Nếu file cấu hình không tồn tại.
-        ValueError: Nếu nội dung file YAML không phải là mapping.
-    """
-    cfg_path = Path(path)
-    if not cfg_path.is_file():
-        raise FileNotFoundError(f"Không tìm thấy file config: {cfg_path}")
-
-    data = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        raise ValueError(f"File config '{cfg_path}' phải có cấu trúc dictionary/mapping.")
-    return data
 
 
 def save_attention_heatmap(

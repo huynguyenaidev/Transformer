@@ -137,7 +137,7 @@ Biểu đồ được lưu vào `report/Graphics/`:
 - `transformer_cross_attention.png`
 - `transformer_encoder_self_attention.png`
 - `transformer_multihead_attention.png`
-- `transformer_ablation.png` (và bảng `outputs/ablation_transformer.csv` khi bật `--run-ablation`)
+- `transformer_ablation.png` và `transformer_ablation_loss_curves.png` (kèm bảng `outputs/ablation_transformer.csv` khi bật `--run-ablation`)
 
 ## Ghi chú thiết kế
 

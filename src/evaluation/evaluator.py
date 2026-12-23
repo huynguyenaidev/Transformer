@@ -172,6 +172,14 @@ def beam_search_decode_single(
             break
 
         def _normalized_score(item: tuple[float, list[int], bool]) -> float:
+            """Tính điểm log-probability chuẩn hóa theo độ dài (Google NMT length penalty).
+
+            Args:
+                item: Bộ ``(log_prob, token_ids, is_finished)`` của một giả thuyết beam.
+
+            Returns:
+                Điểm đã chuẩn hóa theo công thức ``log_prob / (((5 + len) / 6) ** length_penalty)``.
+            """
             lp, seq, _ = item
             penalty = ((5.0 + len(seq)) / 6.0) ** length_penalty
             return lp / penalty
