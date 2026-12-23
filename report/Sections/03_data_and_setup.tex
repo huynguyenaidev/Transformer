@@ -6,14 +6,14 @@
 \subsection{Bộ dữ liệu Multi30k và quy trình tiền xử lý}
 \label{subsec:dataset}
 
-Các thí nghiệm trong báo cáo sử dụng bộ dữ liệu dịch máy song song \emph{Multi30k}~\cite{elliott2016multi30k} theo chiều Anh $\rightarrow$ Đức, gồm các câu mô tả hình ảnh ngắn gọn nhưng đa dạng về cụm danh từ, giới từ và trật tự từ. Bộ dữ liệu được chia thành ba phần tách biệt theo chuẩn đánh giá: \texttt{train} gồm $29{,}000$ cặp câu, \texttt{val} gồm $1{,}014$ cặp câu và \texttt{test\_2016\_flickr} gồm $1{,}000$ cặp câu.
+Các thí nghiệm trong báo cáo sử dụng bộ dữ liệu dịch máy song song \emph{Multi30k} theo chiều Anh $\rightarrow$ Đức, gồm các câu mô tả hình ảnh ngắn gọn nhưng đa dạng về cụm danh từ, giới từ và trật tự từ. Bộ dữ liệu được chia thành ba phần tách biệt theo chuẩn đánh giá: \texttt{train} gồm $29{,}000$ cặp câu, \texttt{val} gồm $1{,}014$ cặp câu và \texttt{test\_2016\_flickr} gồm $1{,}000$ cặp câu.
 
-Để bảo đảm nhất quán giữa ba mô hình và tránh rò rỉ dữ liệu, dữ liệu thô đi qua bốn bước tiền xử lý sau:
+Để bảo đảm nhất quán giữa ba mô hình và tránh \emph{data leakage}, dữ liệu thô đi qua bốn bước tiền xử lý sau:
 \begin{enumerate}[leftmargin=*, itemsep=2pt, topsep=3pt]
-    \item \textbf{Chuẩn hóa văn bản:} Văn bản được chuẩn hóa Unicode về dạng \texttt{NFC} nhằm đồng nhất mã hóa các ký tự tiếng Đức như \texttt{ä}, \texttt{ö}, \texttt{ü}, \texttt{ß}, đồng thời gộp các khoảng trắng liên tiếp thành một khoảng trắng đơn. Câu tiếng Anh nguồn được chuyển sang chữ thường để giảm phân mảnh từ vựng, trong khi câu tiếng Đức đích giữ nguyên chữ hoa nhằm bảo toàn quy tắc viết hoa danh từ.
-    \item \textbf{Tách từ:} Chuỗi văn bản được tách thành các từ và dấu câu riêng lẻ theo quy tắc biểu thức chính quy hỗ trợ Unicode mà không phụ thuộc thư viện phân tích ngoài.
+    \item \textbf{Chuẩn hóa văn bản:} Văn bản được chuẩn hóa Unicode về dạng \texttt{NFC} nhằm đồng nhất mã hóa các ký tự tiếng Đức như \texttt{ä}, \texttt{ö}, \texttt{ü}, \texttt{ß}, đồng thời gộp các khoảng trắng liên tiếp thành một khoảng trắng đơn. Câu tiếng Anh nguồn được chuyển sang chữ thường (\emph{lowercase}) để giảm phân mảnh \emph{Vocabulary}, trong khi câu tiếng Đức đích giữ nguyên chữ hoa nhằm bảo toàn quy tắc viết hoa danh từ.
+    \item \textbf{Tokenization:} Chuỗi văn bản được tách thành các từ và dấu câu riêng lẻ theo quy tắc biểu thức chính quy hỗ trợ Unicode mà không phụ thuộc thư viện ngoài.
     \item \textbf{Lọc độ dài và đóng gói chuỗi:} Chỉ tập \texttt{train} được lọc theo ngưỡng tối thiểu $1$ token và tối đa $62$ token nội dung, chừa hai vị trí cho \texttt{<SOS>} và \texttt{<EOS>} để tổng độ dài sau đóng gói không vượt quá $64$. Hai tập \texttt{val} và \texttt{test} chỉ làm sạch văn bản, giữ nguyên toàn bộ số mẫu để đánh giá công bằng.
-    \item \textbf{Xây dựng từ điển và mã hóa:} Từ điển nguồn và đích được tạo duy nhất từ tập \texttt{train} rồi dùng chung cho toàn bộ quá trình huấn luyện và kiểm tra. Bốn ký hiệu đặc biệt có chỉ số cố định gồm \texttt{<PAD>=0}, \texttt{<SOS>=1}, \texttt{<EOS>=2} và \texttt{<UNK>=3}; các từ không nằm trong từ điển được ánh xạ về \texttt{<UNK>}.
+    \item \textbf{Xây dựng Vocabulary và mã hóa:} \emph{Vocabulary} nguồn và đích được tạo duy nhất từ tập \texttt{train} rồi dùng chung cho toàn bộ quá trình huấn luyện và kiểm tra. Bốn \emph{special tokens} có chỉ số cố định gồm \texttt{<PAD>=0}, \texttt{<SOS>=1}, \texttt{<EOS>=2} và \texttt{<UNK>=3}; các token không nằm trong \emph{Vocabulary} được ánh xạ về \texttt{<UNK>}.
 \end{enumerate}
 
 Bảng~\ref{tab:preprocess_example} minh họa một cặp câu thực tế từ tập \texttt{val} đi qua tuần tự các bước trên, cho thấy cách giữ chữ hoa danh từ tiếng Đức, tách dấu câu khỏi từ cuối và thay thế từ hiếm \texttt{zerklüfteten} bằng \texttt{<UNK>=3}.
@@ -31,7 +31,7 @@ Bảng~\ref{tab:preprocess_example} minh họa một cặp câu thực tế từ
         \midrule
         Câu thô & \texttt{A young child is standing alone on some jagged rocks.} & \texttt{Ein kleines Kind steht allein auf einem zerklüfteten Felsen.} \\
         1. Chuẩn hóa & \texttt{a young child is standing alone on some jagged rocks.} & \texttt{Ein kleines Kind steht allein auf einem zerklüfteten Felsen.} \\
-        2. Tách từ & \texttt{['a', 'young', 'child', 'is', 'standing', 'alone', 'on', 'some', 'jagged', 'rocks', '.']} & \texttt{['Ein', 'kleines', 'Kind', 'steht', 'allein', 'auf', 'einem', 'zerklüfteten', 'Felsen', '.']} \\
+        2. Tokenization & \texttt{['a', 'young', 'child', 'is', 'standing', 'alone', 'on', 'some', 'jagged', 'rocks', '.']} & \texttt{['Ein', 'kleines', 'Kind', 'steht', 'allein', 'auf', 'einem', 'zerklüfteten', 'Felsen', '.']} \\
         3. Đóng gói & \texttt{<SOS>} + $11$ tokens + \texttt{<EOS>} & \texttt{<SOS>} + $10$ tokens + \texttt{<EOS>} \\
         4. Mã hóa ID & \texttt{[1, 4, 24, 55, 10, 36, 719, 8, 74, 5186, 392, 5, 2]} & \texttt{[1, 5, 70, 53, 31, 1022, 11, 6, 3, 227, 4, 2]} \\
         \bottomrule
@@ -47,37 +47,37 @@ Trước khi cố định cấu hình huấn luyện, dữ liệu Multi30k đư�
     \centering
     \caption{Thống kê kích thước và độ dài token nội dung của bộ dữ liệu Multi30k.}
     \label{tab:dataset_stats}
-    \small
-    \setlength{\tabcolsep}{5pt}
+    \footnotesize
+    \setlength{\tabcolsep}{3.5pt}
     \renewcommand{\arraystretch}{1.15}
-    \begin{tabular}{@{}lcccccc@{}}
+    \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcccccc@{}}
         \toprule
-        \textbf{Tập dữ liệu} & \textbf{Số cặp câu} & \textbf{EN Mean} & \textbf{EN $p_{99}$ / Max} & \textbf{DE Mean} & \textbf{DE $p_{99}$ / Max} & \textbf{Tỷ lệ $\le 64$ tokens} \\
+        \textbf{Tập dữ liệu} & \textbf{Số cặp câu} & \textbf{EN Mean} & \textbf{EN $p_{99}$ / Max} & \textbf{DE Mean} & \textbf{DE $p_{99}$ / Max} & \textbf{Tỷ lệ $\le 64$} \\
         \midrule
         \texttt{train} & $29{,}000$ & $13.13$ & $26$ / $41$ & $12.61$ & $26$ / $45$ & $100.00\%$ \\
         \texttt{val}   & $1{,}014$  & $13.27$ & $26$ / $32$ & $12.93$ & $28$ / $37$ & $100.00\%$ \\
         \texttt{test\_2016\_flickr} & $1{,}000$ & $13.08$ & $27$ / $33$ & $12.25$ & $26$ / $35$ & $100.00\%$ \\
         \bottomrule
-    \end{tabular}
+    \end{tabular*}
 \end{table}
 
 \paragraph{1. Phân bố độ dài câu và lý do chọn \texttt{max\_seq\_len = 64}.}
 Hình~\ref{fig:eda_length_dist} và Hình~\ref{fig:eda_length_corr} cho thấy độ dài câu tập trung chủ yếu trong khoảng $8$--$20$ token, với phân vị $p_{95} = 21$ và $p_{99} = 26$ ở cả hai ngôn ngữ trên tập \texttt{train}. Độ dài câu tiếng Anh và tiếng Đức có tương quan tuyến tính chặt với hệ số Pearson $r = 0.864$, phản ánh đặc trưng dịch sát cấu trúc của câu mô tả ảnh. Câu dài nhất toàn tập chỉ có $45$ token nội dung, tức $47$ token khi gắn thêm \texttt{<SOS>} và \texttt{<EOS>}.
 
-Nhóm không chọn ngưỡng ngắn hơn như $32$ vì tuy đã phủ được $99\%$ dữ liệu, ngưỡng này lại cắt bỏ đúng nhóm câu dài $33$--$45$ token vốn là dữ liệu then chốt để kiểm chứng hiện tượng suy giảm hiệu năng theo độ dài ở Phần~4. Ngược lại, các mức lớn hơn như $128$ hoặc $256$ gây dư thừa vì không có mẫu nào dài tới mức đó, làm phình bảng \emph{Positional Encoding} và chi phí bộ nhớ chú ý $O(n^2)$. Vì vậy, \texttt{max\_seq\_len = 64} là lũy thừa của $2$ nhỏ nhất lớn hơn độ dài cực đại $47$, vừa bảo toàn $100\%$ mẫu câu dài vừa tối ưu căn chỉnh bộ nhớ cho phép tính \texttt{bfloat16} trên GPU $6\,\text{GB}$ VRAM; đặt \texttt{max\_train\_len = 62} để luôn chừa đủ chỗ cho \texttt{<SOS>} và \texttt{<EOS>}.
+Báo cáo không chọn ngưỡng ngắn hơn như $32$ vì tuy đã phủ được $99\%$ dữ liệu, ngưỡng này lại cắt bỏ đúng nhóm câu dài $33$--$45$ token vốn là dữ liệu then chốt để kiểm chứng hiện tượng suy giảm hiệu năng theo độ dài ở Mục~\ref{subsec:bleu_by_length}. Ngược lại, các mức lớn hơn như $128$ hoặc $256$ gây dư thừa vì không có mẫu nào dài tới mức đó: dù \emph{Dynamic Padding} giữ độ dài thực tế mỗi batch theo câu dài nhất trong batch ($\le 47$), đặt ngưỡng quá cao vẫn làm dư thừa bảng \emph{Positional Encoding} (đặc biệt với \emph{Learned PE}) và nới rộng giới hạn độ dài sinh tối đa (\texttt{max\_decode\_len}) khi mô hình lặp token lúc suy luận. Vì vậy, \texttt{max\_seq\_len = 64} là lũy thừa của $2$ nhỏ nhất lớn hơn độ dài cực đại $47$, vừa bảo toàn $100\%$ mẫu câu dài vừa giữ gọn bộ nhớ và biên giải mã; đồng thời đặt \texttt{max\_train\_len = 62} để luôn chừa đủ chỗ cho \texttt{<SOS>} và \texttt{<EOS>}.
 
 \begin{figure}[H]
     \centering
-    \begin{subfigure}[b]{0.68\linewidth}
+    \begin{subfigure}[b]{0.65\linewidth}
         \centering
-        \includegraphics[height=4.0cm]{Graphics/eda_length_distribution.png}
+        \includegraphics[height=3.45cm]{Graphics/eda_length_distribution.png}
         \caption{Phân bố xác suất và CDF độ dài câu}
         \label{fig:eda_length_dist}
     \end{subfigure}
     \hfill
-    \begin{subfigure}[b]{0.30\linewidth}
+    \begin{subfigure}[b]{0.33\linewidth}
         \centering
-        \includegraphics[height=4.0cm]{Graphics/eda_length_correlation.png}
+        \includegraphics[height=3.45cm]{Graphics/eda_length_correlation.png}
         \caption{Tương quan độ dài EN--DE}
         \label{fig:eda_length_corr}
     \end{subfigure}
@@ -107,7 +107,7 @@ Hình~\ref{fig:eda_zipf} thể hiện phân bố tần suất từ vựng tuân 
     \label{fig:eda_vocab}
 \end{figure}
 
-Bảng~\ref{tab:vocab_min_freq} và Hình~\ref{fig:eda_oov} đối chiếu sự đánh đổi giữa kích thước từ điển và tỷ lệ từ ngoài từ điển OOV theo ngưỡng \texttt{min\_freq}. Nếu giữ \texttt{min\_freq = 1}, có tới $3{,}885$ từ tiếng Anh và $10{,}437$ từ tiếng Đức chỉ xuất hiện đúng một lần trong toàn bộ $29{,}000$ câu huấn luyện. Với tần suất đơn lẻ như vậy, mô hình không đủ ngữ cảnh để học biểu diễn đáng tin cậy, trong khi bảng Embedding nguồn, Embedding đích và lớp Output Projection phải gánh thêm tới $6{,}348{,}741$ tham số thừa cho cả ba mô hình. Ngược lại, nếu nâng ngưỡng lên \texttt{min\_freq = 3} hoặc $5$, từ điển gọn hơn nhưng OOV tiếng Đức trên tập \texttt{test} tăng vọt lên $4.75\%$--$6.50\%$, khiến bản dịch xuất hiện nhiều \texttt{<UNK>} ở các danh từ và tính từ mô tả chi tiết.
+Bảng~\ref{tab:vocab_min_freq} và Hình~\ref{fig:eda_oov} đối chiếu sự đánh đổi giữa kích thước \emph{Vocabulary} và tỷ lệ OOV theo ngưỡng \texttt{min\_freq}. Nếu giữ \texttt{min\_freq = 1}, có tới $3{,}885$ từ tiếng Anh và $10{,}437$ từ tiếng Đức chỉ xuất hiện đúng một lần trong toàn bộ $29{,}000$ câu huấn luyện. Với tần suất đơn lẻ như vậy, mô hình không đủ ngữ cảnh để học biểu diễn đáng tin cậy, trong khi bảng Embedding nguồn, Embedding đích và lớp Output Projection phải gánh thêm tới $6{,}348{,}741$ tham số thừa cho mỗi mô hình. Ngược lại, nếu nâng ngưỡng lên \texttt{min\_freq = 3} hoặc $5$, \emph{Vocabulary} gọn hơn nhưng OOV tiếng Đức trên tập \texttt{test} tăng vọt lên $4.75\%$--$6.50\%$, khiến bản dịch xuất hiện nhiều \texttt{<UNK>} ở các danh từ và tính từ mô tả chi tiết.
 
 Khi chọn \texttt{min\_freq = 2}, kích thước từ điển tiếng Anh giảm $39.7\%$ xuống $5{,}898$ và tiếng Đức giảm $56.5\%$ xuống $8{,}050$, tiết kiệm hơn $6.35$ triệu tham số mà vẫn bao phủ $99.0\%$ tổng token tiếng Anh và $97.1\%$ tổng token tiếng Đức trên tập \texttt{train}, đồng thời giữ OOV tập \texttt{test} ở mức chấp nhận được là $1.67\%$ và $3.73\%$. Đây là điểm cân bằng hợp lý nhất giữa chi phí tham số và độ phủ ngữ nghĩa.
 
@@ -147,9 +147,9 @@ Cả ba mô hình được huấn luyện tối đa $30$ epoch trên cùng GPU \
 \begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
     \item \textbf{Batch và tích lũy gradient:} \texttt{batch\_size = 64} kết hợp \texttt{accum\_steps = 2} cộng dồn gradient qua $2$ bước nhỏ thành batch hiệu dụng $128$, giúp cập nhật ổn định hơn mà chỉ tốn VRAM của $64$ mẫu.
     \item \textbf{Kích thước biểu diễn:} Chuẩn hóa $d = 256$ ở cả ba mô hình để cân bằng sức chứa ngữ nghĩa và chi phí tính toán $O(d^2)$. Ở Transformer, \texttt{d\_ff = 1024} mở rộng tầng ẩn truyền thẳng gấp $4$ lần nhằm tăng năng lực biến đổi phi tuyến, còn \texttt{num\_heads = 8} chia không gian $256$ chiều thành $8$ đầu $32$ chiều để bắt đồng thời nhiều quan hệ cú pháp.
-    \item \textbf{Điều chuẩn và chống quá khớp:} \texttt{dropout = 0.30} được áp dụng thống nhất cho cả ba mô hình để giảm quá khớp trên tập dữ liệu cỡ nhỏ (\emph{Multi30k} chỉ có $29{,}000$ cặp câu). \texttt{label\_smoothing = 0.1} làm mềm nhãn đích thay cho one-hot cứng giúp tránh tự tin thái quá và cải thiện BLEU. \texttt{grad\_clip = 1.0} chặn chuẩn gradient không vượt quá $1.0$ để tránh bùng nổ gradient trên chuỗi hồi quy dài.
-    \item \textbf{Tăng tốc và dừng sớm:} \texttt{AMP bfloat16} tính toán ở độ chính xác 16-bit có dải mũ như \texttt{float32}, giảm gần một nửa VRAM và tăng tốc GPU mà không cần scale loss. \texttt{early\_stopping\_patience = 6} tự dừng nếu \texttt{val\_loss} không giảm sau $6$ epoch liên tiếp để tránh quá khớp.
-    \item \textbf{Tối ưu hóa và giải mã:} Hai mô hình LSTM khởi tạo trọng số đều trong $[-0.1, 0.1]$~\cite{sutskever2014seq2seq,luong2015effective} để tín hiệu không bị co nhỏ qua nhiều tầng, dùng \texttt{Adam} với $\text{lr} = 10^{-3}$, $\beta = (0.9, 0.999)$ và \texttt{ReduceLROnPlateau} giảm một nửa $\text{lr}$ sau $2$ epoch chững lại. Transformer dùng khởi tạo Xavier, \texttt{Adam} với $\beta = (0.9, 0.98)$, \emph{Pre-Norm}~\cite{xiong2020layer} và \texttt{NoamScheduler} với \texttt{warmup\_steps = 1000}, hệ số tỷ lệ \texttt{factor = 0.5}~\cite{NIPS2017_3f5ee243} để ổn định giai đoạn đầu khi Attention chưa định hình. Khi đánh giá trên \texttt{test}, cả ba giải mã bằng Beam Search với \texttt{beam\_size = 4}, \texttt{max\_decode\_len = 64} và \texttt{length\_penalty = 0.6} để chọn bản dịch tự nhiên mà không thiên vị câu ngắn.
+    \item \textbf{Regularization và chống overfitting:} \texttt{dropout = 0.30} được áp dụng thống nhất cho cả ba mô hình để giảm \emph{overfitting} trên tập dữ liệu cỡ nhỏ (\emph{Multi30k} chỉ có $29{,}000$ cặp câu). \texttt{label\_smoothing = 0.1} làm mềm nhãn đích thay cho \emph{one-hot} cứng giúp tránh \emph{overconfident} và cải thiện BLEU. \texttt{grad\_clip = 1.0} chặn chuẩn gradient không vượt quá $1.0$ để tránh \emph{exploding gradient} trên chuỗi hồi quy dài.
+    \item \textbf{Tăng tốc và Early Stopping:} \texttt{AMP bfloat16} tính toán ở độ chính xác 16-bit có dải mũ như \texttt{float32}, giảm gần một nửa VRAM và tăng tốc GPU mà không cần \emph{loss scaling}. \texttt{early\_stopping\_patience = 6} tự dừng nếu \texttt{val\_loss} không giảm sau $6$ epoch liên tiếp để tránh \emph{overfitting}.
+    \item \textbf{Optimization và Decoding:} Hai mô hình LSTM khởi tạo trọng số đều trong $[-0.1, 0.1]$ để tín hiệu không bị co nhỏ qua nhiều tầng, dùng \texttt{Adam} với $\text{lr} = 10^{-3}$, $\beta = (0.9, 0.999)$ và \texttt{ReduceLROnPlateau} giảm một nửa \emph{learning rate} sau $2$ epoch chững lại. Transformer dùng khởi tạo Xavier Uniform (riêng \emph{Token Embedding} khởi tạo chuẩn $\mathcal{N}(0, d_{\text{model}}^{-1})$), \texttt{Adam} với $\beta = (0.9, 0.98)$, \emph{Pre-Norm} và \texttt{NoamScheduler} với \texttt{warmup\_steps = 1000}, hệ số tỷ lệ \texttt{factor = 0.5} để ổn định giai đoạn đầu khi Attention chưa định hình. Khi đánh giá trên \texttt{test}, cả ba giải mã bằng \emph{Beam Search} với \texttt{beam\_size = 4}, \texttt{max\_decode\_len = 64} và \texttt{length\_penalty = 0.6} để chọn bản dịch tự nhiên mà không thiên vị câu ngắn.
 \end{itemize}
 
 Bảng~\ref{tab:model_configs} tổng hợp thông số của ba mô hình. Để đối chứng công bằng giữa hai kiến trúc hồi quy, cả LSTM thuần và LSTM + Attention đều sử dụng Encoder LSTM một chiều $2$ tầng (\texttt{bidirectional = false}) kết hợp Decoder $2$ tầng, được tự cài đặt thủ công qua \texttt{CustomLSTMCell} và \texttt{CustomLSTM}.

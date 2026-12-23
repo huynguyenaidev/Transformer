@@ -80,7 +80,7 @@ Hình~\ref{fig:loss_curves} trình bày đường cong \emph{Train Loss} và \em
 \begin{enumerate}[leftmargin=*, itemsep=2pt, topsep=3pt]
     \item \textbf{Training nhanh gấp $\approx 1.9\times$:} Dù có nhiều tham số hơn ($11.16\text{M}$ so với $7.74\text{M}$ của LSTM và $7.94\text{M}$ của LSTM + Attention), Transformer chỉ mất $\mathbf{8.23\text{ s/epoch}}$, nhanh hơn $\mathbf{1.85\times}$ so với LSTM ($15.20\text{ s}$) và $\mathbf{1.90\times}$ so với LSTM + Attention ($15.65\text{ s}$) nhờ xử lý song song toàn bộ chuỗi thay vì lặp tuần tự.
     \item \textbf{Peak VRAM tăng $\approx 1.7\times$:} Transformer tiêu thụ $769.4\text{ MB}$ VRAM, cao hơn $1.72\times$ so với LSTM ($448.4\text{ MB}$) và $1.67\times$ so với LSTM + Attention ($460.9\text{ MB}$), chủ yếu do lưu các ma trận \emph{attention weights} đa head cùng kích hoạt trung gian của các lớp FFN ($d_{\text{ff}} = 1024$) và bộ tham số lớn hơn.
-    \item \textbf{Autoregressive Inference chậm hơn khi chưa dùng KV Cache:} Với \emph{Beam Search} ($B = 4$) giải mã từng câu một, tốc độ Transformer đạt $9.39\text{ câu/s}$ ($106.48\text{ ms/câu}$), chậm hơn LSTM ($13.28\text{ câu/s}$, $+41.4\%$ độ trễ) và LSTM + Attention ($11.82\text{ câu/s}$, $+25.9\%$ độ trễ). Nguyên nhân là quá trình sinh tự hồi quy diễn ra tuần tự từng token; khi chưa áp dụng \emph{KV Cache} và \emph{batched Beam Search}, mỗi bước giải mã đều tính lại toàn bộ \emph{prefix} qua $3$ tầng Decoder đầy đủ của Transformer.
+    \item \textbf{Autoregressive Inference chậm hơn khi chưa dùng KV Cache:} Với \emph{Beam Search} ($B = 4$) giải mã từng câu một, tốc độ Transformer đạt $9.39\text{ câu/s}$ ($106.48\text{ ms/câu}$), chậm hơn LSTM ($13.28\text{ câu/s}$, $+41.4\%$ độ trễ) và LSTM + Attention ($11.82\text{ câu/s}$, $+25.9\%$ độ trễ). Trong cài đặt đánh giá chung (chưa bật \emph{batched Beam Search} và chưa lưu trạng thái trung gian giữa các bước cho cả ba mô hình), mỗi bước sinh token đều truyền lại toàn bộ \emph{prefix} qua Decoder; tuy nhiên, chi phí tính lại của Transformer tăng bậc ba $O(m^3 d + m^2 n d + m(m+n)d^2)$ trên $3$ tầng Decoder (mỗi tầng có $2$ khối Multi-Head Attention, FFN và LayerNorm), cao hơn đáng kể so với $2$ tầng LSTM ($O(m^2 d^2)$) và phát sinh nhiều chi phí gọi kernel GPU hơn ở batch size $1$.
 \end{enumerate}
 
 \subsection{Phân tích hiệu năng theo độ dài câu nguồn}
@@ -148,21 +148,21 @@ Bảng~\ref{tab:qualitative_examples} đối chiếu bản dịch của ba mô h
         \textbf{LSTM + Attn} & Menschen reparieren das Dach eines Hauses . \\
         \textbf{Transformer} & Leute reparieren das Dach eines Hauses . \\
         \midrule
-        \multicolumn{2}{@{}l@{}}{\textbf{Mẫu 2 (Từ hiếm / OOV, 10 tokens):}} \\
+        \multicolumn{2}{@{}l@{}}{\textbf{Mẫu 2 (Từ hiếm / OOV, 11 tokens):}} \\
         \textbf{Source (EN)} & \emph{a group of people standing in front of an igloo .} \\
         \textbf{Reference} & Eine Gruppe von Menschen steht vor einem Iglu . \\
         \textbf{LSTM} & Eine Gruppe von Menschen steht vor einem \texttt{<UNK>} . \\
         \textbf{LSTM + Attn} & Eine Gruppe von Menschen steht vor einem \texttt{<UNK>} . \\
         \textbf{Transformer} & Eine Gruppe von Menschen steht vor einem Iglu . \\
         \midrule
-        \multicolumn{2}{@{}l@{}}{\textbf{Mẫu 3 (Câu dài hai mệnh đề, 27 tokens):}} \\
+        \multicolumn{2}{@{}l@{}}{\textbf{Mẫu 3 (Câu dài hai mệnh đề, 29 tokens):}} \\
         \textbf{Source (EN)} & \emph{a boy in a red uniform is attempting to avoid getting out at home plate , while the catcher in the blue uniform is attempting to catch him .} \\
         \textbf{Reference} & Ein Junge in einem roten Trikot versucht , die Home Base zu erreichen , w\"ahrend der Catcher im blauen Trikot versucht , ihn zu fangen . \\
         \textbf{LSTM} & Ein Junge in einem roten Trikot versucht den Ball zu fangen , w\"ahrend ein anderer Mann auf dem R\"ucken versucht , im Hintergrund zu sehen . \\
         \textbf{LSTM + Attn} & Ein Junge in einem roten Trikot versucht den \texttt{<UNK>} zu \texttt{<UNK>} , w\"ahrend der F\"anger im blauen Trikot versucht , ihn zu fangen . \\
         \textbf{Transformer} & Ein Junge in einem roten Trikot versucht , einen Teller \texttt{<UNK>} , w\"ahrend der F\"anger im blauen Trikot versucht , ihn zu fangen . \\
         \midrule
-        \multicolumn{2}{@{}l@{}}{\textbf{Mẫu 4 (Câu dài nhiều cụm danh từ \& lỗi lặp, 25 tokens):}} \\
+        \multicolumn{2}{@{}l@{}}{\textbf{Mẫu 4 (Câu dài nhiều cụm danh từ \& lỗi lặp, 26 tokens):}} \\
         \textbf{Source (EN)} & \emph{a man in light colored clothing photographs a group of men wearing dark suits and hats standing around a woman dressed in a strapless gown .} \\
         \textbf{Reference} & Ein hell gekleideter Mann fotografiert eine Gruppe von M\"annern in dunklen Anz\"ugen und mit H\"uten , die um eine Frau in einem tr\"agerlosen Kleid herum stehen . \\
         \textbf{LSTM} & Ein Mann in dunkler Kleidung , die eine Gruppe von \texttt{<UNK>} und eine Frau , die sich an einem Tisch in der Hand und \texttt{<UNK>} tragen , die beide tragen . \\
@@ -174,7 +174,7 @@ Bảng~\ref{tab:qualitative_examples} đối chiếu bản dịch của ba mô h
 
 Các ví dụ ở Bảng~\ref{tab:qualitative_examples} minh họa rõ ba điểm sau:
 \begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
-    \item \textbf{Sinh nội dung sai lệch (\emph{hallucination}) ở LSTM thuần:} Ngay ở câu ngắn (Mẫu 1), LSTM thuần đã bỏ lỡ cụm \emph{``fixing the roof''} và dịch sai hoàn toàn (\emph{``tham gia một \texttt{<UNK>}''}). Trên câu dài $25$--$27$ token (Mẫu 3 và Mẫu 4), mô hình chỉ giữ được phần mở đầu (\emph{``Ein Junge in einem roten Trikot''}), còn mệnh đề sau bị lệch nghĩa hoặc sai màu sắc (\emph{``light colored''} $\to$ \emph{``dunkler''}).
+    \item \textbf{Sinh nội dung sai lệch (\emph{hallucination}) ở LSTM thuần:} Ngay ở câu ngắn (Mẫu 1), LSTM thuần đã bỏ lỡ cụm \emph{``fixing the roof''} và dịch sai hoàn toàn (\emph{``tham gia một \texttt{<UNK>}''}). Trên câu dài $26$--$29$ token (Mẫu 3 và Mẫu 4), mô hình chỉ giữ được phần mở đầu (\emph{``Ein Junge in einem roten Trikot''}), còn mệnh đề sau bị lệch nghĩa hoặc sai màu sắc (\emph{``light colored''} $\to$ \emph{``dunkler''}).
     \item \textbf{Khả năng \emph{alignment} ngữ nghĩa tốt hơn của Attention và Transformer:} Ở Mẫu 3, cả LSTM + Attention lẫn Transformer đều bảo toàn trọn vẹn mệnh đề phụ phía sau (\emph{``w\"ahrend der F\"anger im blauen Trikot versucht , ihn zu fangen .''}). Tuy nhiên, Transformer chính xác hơn ở từ tần suất thấp và chi tiết mô tả: dịch đúng \emph{``igloo''} $\to$ \emph{``Iglu''} (Mẫu 2, trong khi hai mô hình LSTM đều xuất \texttt{<UNK>}), giữ đúng động từ \emph{``photographs''} $\to$ \emph{``macht Fotos''} và cụm \emph{``dunklen Anz\"ugen und H\"uten''} (Mẫu 4, nơi LSTM + Attention dịch nhầm sang \emph{``liest''}).
-    \item \textbf{Hạn chế còn tồn tại (OOV và lặp cụm từ):} Do sử dụng \emph{word-level tokenization} với ngưỡng tần suất tối thiểu $f_{\min} = 2$, cả ba mô hình vẫn gặp \texttt{<UNK>} hoặc dịch sát nghĩa ở thuật ngữ hiếm (\emph{``home plate''} $\to$ \emph{``Teller''}, \emph{``strapless gown''} $\to$ \texttt{<UNK>}). Ngoài ra, ở Mẫu 4, Transformer xuất hiện lỗi lặp từ cục bộ (\emph{``und H\"uten und H\"uten und H\"uten''}), lỗi thường gặp ở \emph{Autoregressive Beam Search} khi chưa có \emph{repetition penalty} hoặc \emph{coverage} trên câu nhiều cụm danh từ song song.
+    \item \textbf{Hạn chế còn tồn tại (OOV và lặp cụm từ):} Do sử dụng \emph{word-level tokenization} với ngưỡng \texttt{min\_freq = 2}, cả ba mô hình vẫn gặp \texttt{<UNK>} hoặc dịch sát nghĩa ở thuật ngữ hiếm (\emph{``home plate''} $\to$ \emph{``Teller''}, \emph{``strapless gown''} $\to$ \texttt{<UNK>}). Ngoài ra, ở Mẫu 4, Transformer xuất hiện lỗi lặp từ cục bộ (\emph{``und H\"uten und H\"uten und H\"uten''}), lỗi thường gặp ở \emph{Autoregressive Beam Search} khi chưa có \emph{repetition penalty} hoặc \emph{coverage} trên câu nhiều cụm danh từ song song.
 \end{itemize}

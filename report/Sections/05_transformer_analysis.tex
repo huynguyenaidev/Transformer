@@ -6,7 +6,7 @@
 \subsection{Trực quan hóa cơ chế Attention và đối chiếu Alignment}
 \label{subsec:vis_attention}
 
-Để quan sát cách Transformer nắm bắt ngữ cảnh và căn gióng nguồn--đích, ta trích xuất trọng số \emph{Attention} ở tầng cuối cùng (Layer~3) bằng \emph{Greedy Decoding} (khác với \emph{Beam Search} $B=4$ ở Mục~\ref{sec:experiments}) trên câu mẫu đầu tiên của tập test:
+Để quan sát cách Transformer nắm bắt ngữ cảnh và căn gióng nguồn--đích, báo cáo trích xuất trọng số \emph{Attention} ở tầng cuối cùng (Layer~3) bằng \emph{Greedy Decoding} (khác với \emph{Beam Search} $B=4$ ở Mục~\ref{sec:experiments}) trên câu mẫu đầu tiên của tập test:
 \begin{quote}
     \small
     \textbf{Source (EN):} \emph{a man in an orange hat starring at something .} \\
@@ -17,11 +17,11 @@
 Câu mẫu này có trật tự từ EN--DE gần như đơn điệu (\emph{monotonic}), thuận tiện để đối chiếu trực diện độ sắc nét của \emph{Alignment} và vai trò từng head.
 
 \paragraph{Encoder Self-Attention.}
-Hình~\ref{fig:enc_self_attn} biểu diễn ma trận \emph{Encoder Self-Attention} trung bình qua $8$ heads ở Layer~3 (thang màu tự co giãn theo cực đại $\approx 0.38$). Các trọng số cao gom nhóm rõ theo cấu trúc cụm từ của câu tiếng Anh:
+Hình~\ref{fig:enc_self_attn} biểu diễn ma trận \emph{Encoder Self-Attention} trung bình qua $8$ heads ở Layer~3 (thang màu tự co giãn theo cực đại $\approx 0.39$). Các trọng số cao gom nhóm rõ theo cấu trúc cụm từ của câu tiếng Anh:
 \begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
     \item \textbf{Liên kết nội bộ cụm danh từ:} \texttt{man} chú ý mạnh vào mạo từ \texttt{a}; giới từ \texttt{in} nối chủ ngữ (\texttt{a}, \texttt{man}) với danh từ bổ ngữ (\texttt{hat}); các token \texttt{an}, \texttt{orange}, \texttt{hat} tương tác chéo chặt chẽ để tổng hợp ngữ cảnh cho cụm \emph{``in an orange hat''}.
     \item \textbf{Liên kết cụm động từ và chủ ngữ:} \texttt{starring} kết nối về danh từ đứng trước (\texttt{hat}), trong khi \texttt{at} và \texttt{something} tập trung vào \texttt{starring} để hoàn chỉnh cụm vị ngữ \emph{``starring at something''}.
-    \item \textbf{Token biên tổng hợp ngữ cảnh vị ngữ:} Các ký hiệu \texttt{<SOS>}, \texttt{.} và \texttt{<EOS>} đều dồn phần lớn trọng số ($0.64$--$0.74$) về vùng vị ngữ chính (\texttt{starring}, \texttt{at}, \texttt{something}), cho thấy chúng có xu hướng tổng hợp thông tin hành động trung tâm của câu.
+    \item \textbf{Token biên tổng hợp ngữ cảnh vị ngữ:} Các ký hiệu \texttt{<SOS>}, \texttt{.} và \texttt{<EOS>} đều dồn phần lớn trọng số ($0.64$--$0.73$) về vùng vị ngữ chính (\texttt{starring}, \texttt{at}, \texttt{something}), cho thấy chúng có xu hướng tổng hợp thông tin hành động trung tâm của câu.
 \end{itemize}
 
 \begin{figure}[!htb]
@@ -81,7 +81,7 @@ Nhờ kết hợp song song nhiều góc nhìn như vậy, Transformer vừa că
 \subsection{Ablation Study: Đánh giá tác động của từng thành phần}
 \label{subsec:ablation}
 
-Để định lượng đóng góp của từng thiết kế cốt lõi, ta giữ nguyên toàn bộ cấu hình huấn luyện (\emph{seed} $42$, $30$ epoch, \emph{effective batch size} $128$, \emph{Noam Scheduler}, \emph{Label Smoothing} $0.1$, \emph{Beam Search} $B = 4$) và lần lượt thay đổi đúng một yếu tố so với \textbf{Baseline} (\emph{Sinusoidal PE}, \emph{Pre-Norm}, $8$ heads, $3$ layers). Bảng~\ref{tab:ablation_summary}, Hình~\ref{fig:ablation_bar} và Hình~\ref{fig:ablation_loss} tổng hợp kết quả trên tập test \emph{Multi30k}.
+Để định lượng đóng góp của từng thiết kế cốt lõi, báo cáo giữ nguyên toàn bộ cấu hình huấn luyện (\emph{seed} $42$, $30$ epoch, \emph{effective batch size} $128$, \emph{Noam Scheduler}, \emph{Label Smoothing} $0.1$, \emph{Beam Search} $B = 4$) và lần lượt thay đổi đúng một yếu tố so với \textbf{Baseline} (\emph{Sinusoidal PE}, \emph{Pre-Norm}, $8$ heads, $3$ layers). Bảng~\ref{tab:ablation_summary}, Hình~\ref{fig:ablation_bar} và Hình~\ref{fig:ablation_loss} tổng hợp kết quả trên tập test \emph{Multi30k}.
 
 \begin{table}[!htb]
     \centering
@@ -164,7 +164,7 @@ Khi giảm từ $8$ heads xuống $1$ head, tổng số tham số giữ nguyên 
 \subsubsection{Ảnh hưởng của vị trí Layer Normalization (Pre-Norm vs Post-Norm)}
 \label{subsubsec:ablation_norm}
 
-Dựa trên Bảng~\ref{tab:ablation_summary} và Hình~\ref{fig:ablation_loss} cho thấy \textbf{Pre-Norm vượt trội Post-Norm trên cả tốc độ hội tụ lẫn chất lượng cuối cùng}:
+Bảng~\ref{tab:ablation_summary} và Hình~\ref{fig:ablation_loss} cho thấy \textbf{Pre-Norm vượt trội Post-Norm trên cả tốc độ hội tụ lẫn chất lượng cuối cùng}:
 \begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
     \item \textbf{Hội tụ chậm hơn rõ rệt:} Đường cong loss của Post-Norm (màu đỏ trên Hình~\ref{fig:ablation_loss}) tụt lại xa so với các biến thể Pre-Norm ngay từ đầu. Tại epoch~$5$ (ngay sau giai đoạn \emph{warmup}), \emph{Validation Loss} của Post-Norm là $2.7843$ so với $2.0284$ của Baseline (chênh $+0.7559$); tại epoch~$10$ vẫn còn cách biệt $1.9528$ so với $1.5601$. Phải đến epoch~$29$, Post-Norm mới đạt \emph{best epoch} (so với epoch~$26$ của Baseline) và đường \emph{Train Loss} vẫn đang giảm dốc hơn.
     \item \textbf{Chất lượng thấp hơn trong cùng ngân sách $30$ epoch:} Trên tập test, Post-Norm đạt $35.82$ BLEU-4 ($-2.53$), PPL $4.39$ ($+0.21$) và Token Accuracy $69.51\%$ ($-1.60$ điểm phần trăm). Kết quả này phù hợp với nhận định ở Mục~\ref{subsubsec:res_ln_ffn}: Pre-Norm giữ đường truyền gradient trực tiếp ổn định hơn nên hội tụ nhanh và tận dụng hiệu quả chu kỳ huấn luyện $30$ epoch, trong khi Post-Norm nhạy cảm hơn với giai đoạn khởi động và cần thêm epoch hoặc phải tinh chỉnh \emph{warmup} riêng để bắt kịp.
