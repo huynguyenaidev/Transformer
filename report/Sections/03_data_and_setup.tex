@@ -147,12 +147,12 @@ Cả ba mô hình được huấn luyện tối đa $30$ epoch trên cùng GPU \
 \begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
     \item \textbf{Batch và tích lũy gradient:} \texttt{batch\_size = 64} kết hợp \texttt{accum\_steps = 2} cộng dồn gradient qua $2$ bước nhỏ thành batch hiệu dụng $128$, giúp cập nhật ổn định hơn mà chỉ tốn VRAM của $64$ mẫu.
     \item \textbf{Kích thước biểu diễn:} Chuẩn hóa $d = 256$ ở cả ba mô hình để cân bằng sức chứa ngữ nghĩa và chi phí tính toán $O(d^2)$. Ở Transformer, \texttt{d\_ff = 1024} mở rộng tầng ẩn truyền thẳng gấp $4$ lần nhằm tăng năng lực biến đổi phi tuyến, còn \texttt{num\_heads = 8} chia không gian $256$ chiều thành $8$ đầu $32$ chiều để bắt đồng thời nhiều quan hệ cú pháp.
-    \item \textbf{Điều chuẩn và chống quá khớp:} \texttt{dropout} tắt ngẫu nhiên kết nối lúc học ở mức $0.30$ cho LSTM và $0.15$ cho Transformer vì Transformer đã có \texttt{LayerNorm} hỗ trợ ổn định. \texttt{label\_smoothing = 0.1} làm mềm nhãn đích thay cho one-hot cứng giúp tránh tự tin thái quá và cải thiện BLEU. \texttt{grad\_clip = 1.0} chặn chuẩn gradient không vượt quá $1.0$ để tránh bùng nổ gradient trên chuỗi hồi quy dài.
+    \item \textbf{Điều chuẩn và chống quá khớp:} \texttt{dropout = 0.30} được áp dụng thống nhất cho cả ba mô hình để giảm quá khớp trên tập dữ liệu cỡ nhỏ (\emph{Multi30k} chỉ có $29{,}000$ cặp câu). \texttt{label\_smoothing = 0.1} làm mềm nhãn đích thay cho one-hot cứng giúp tránh tự tin thái quá và cải thiện BLEU. \texttt{grad\_clip = 1.0} chặn chuẩn gradient không vượt quá $1.0$ để tránh bùng nổ gradient trên chuỗi hồi quy dài.
     \item \textbf{Tăng tốc và dừng sớm:} \texttt{AMP bfloat16} tính toán ở độ chính xác 16-bit có dải mũ như \texttt{float32}, giảm gần một nửa VRAM và tăng tốc GPU mà không cần scale loss. \texttt{early\_stopping\_patience = 6} tự dừng nếu \texttt{val\_loss} không giảm sau $6$ epoch liên tiếp để tránh quá khớp.
-    \item \textbf{Tối ưu hóa và giải mã:} Hai mô hình LSTM khởi tạo trọng số đều trong $[-0.1, 0.1]$~\cite{sutskever2014seq2seq,luong2015effective} để tín hiệu không bị co nhỏ qua nhiều tầng, dùng \texttt{Adam} với $\text{lr} = 10^{-3}$, $\beta = (0.9, 0.999)$ và \texttt{ReduceLROnPlateau} giảm một nửa $\text{lr}$ sau $2$ epoch chững lại. Transformer dùng khởi tạo Xavier, \texttt{Adam} với $\beta = (0.9, 0.98)$, \emph{Pre-Norm}~\cite{xiong2020layer} và \texttt{NoamScheduler} với \texttt{warmup\_steps = 2000}~\cite{NIPS2017_3f5ee243} để ổn định giai đoạn đầu khi Attention chưa định hình. Khi đánh giá trên \texttt{test}, cả ba giải mã bằng Beam Search với \texttt{beam\_size = 4}, \texttt{max\_decode\_len = 64} và \texttt{length\_penalty = 0.6} để chọn bản dịch tự nhiên mà không thiên vị câu ngắn.
+    \item \textbf{Tối ưu hóa và giải mã:} Hai mô hình LSTM khởi tạo trọng số đều trong $[-0.1, 0.1]$~\cite{sutskever2014seq2seq,luong2015effective} để tín hiệu không bị co nhỏ qua nhiều tầng, dùng \texttt{Adam} với $\text{lr} = 10^{-3}$, $\beta = (0.9, 0.999)$ và \texttt{ReduceLROnPlateau} giảm một nửa $\text{lr}$ sau $2$ epoch chững lại. Transformer dùng khởi tạo Xavier, \texttt{Adam} với $\beta = (0.9, 0.98)$, \emph{Pre-Norm}~\cite{xiong2020layer} và \texttt{NoamScheduler} với \texttt{warmup\_steps = 1000}, hệ số tỷ lệ \texttt{factor = 0.5}~\cite{NIPS2017_3f5ee243} để ổn định giai đoạn đầu khi Attention chưa định hình. Khi đánh giá trên \texttt{test}, cả ba giải mã bằng Beam Search với \texttt{beam\_size = 4}, \texttt{max\_decode\_len = 64} và \texttt{length\_penalty = 0.6} để chọn bản dịch tự nhiên mà không thiên vị câu ngắn.
 \end{itemize}
 
-Bảng~\ref{tab:model_configs} tổng hợp thông số của ba mô hình. Để đối chứng công bằng với Encoder hai chiều của LSTM + Attention, LSTM thuần cũng dùng Encoder \emph{Bidirectional} $2$ tầng nối sang Decoder qua lớp tuyến tính \emph{bridge}, và cả hai đều tự cài đặt thủ công qua \texttt{CustomLSTMCell} cùng \texttt{CustomLSTM}.
+Bảng~\ref{tab:model_configs} tổng hợp thông số của ba mô hình. Để đối chứng công bằng giữa hai kiến trúc hồi quy, cả LSTM thuần và LSTM + Attention đều sử dụng Encoder LSTM một chiều $2$ tầng (\texttt{bidirectional = false}) kết hợp Decoder $2$ tầng, được tự cài đặt thủ công qua \texttt{CustomLSTMCell} và \texttt{CustomLSTM}.
 
 \begin{table}[H]
     \centering
@@ -161,18 +161,18 @@ Bảng~\ref{tab:model_configs} tổng hợp thông số của ba mô hình. Đ�
     \small
     \setlength{\tabcolsep}{4pt}
     \renewcommand{\arraystretch}{1.18}
-    \begin{tabularx}{\linewidth}{@{}lXXX@{}}
+    \begin{tabularx}{\linewidth}{@{}l*{3}{>{\raggedright\arraybackslash}X}@{}}
         \toprule
         \textbf{Thuộc tính} & \textbf{LSTM thuần} & \textbf{LSTM + Attention} & \textbf{Transformer} \\
         \midrule
         File cấu hình & \texttt{configs/lstm.yaml} & \texttt{configs/lstm\_attn.yaml} & \texttt{configs/transformer.yaml} \\
         Chiều biểu diễn & \texttt{embed=256}, \texttt{hidden=256} & \texttt{embed=256}, \texttt{enc/dec=256} & \texttt{d\_model=256}, \texttt{d\_ff=1024} \\
-        Độ sâu & 2 tầng Enc Bi + 2 tầng Dec & 2 tầng Enc Bi + 2 tầng Dec & 3 tầng Enc + 3 tầng Dec \\
-        Cơ chế đặc trưng & Bridge tuyến tính $(\mathbf{h}_n, \mathbf{c}_n)$ & Luong \emph{General} Attention chia $\sqrt{d}$ & 8-Head Attention, Sinusoidal PE, Pre-Norm \\
-        Dropout & $0.30$ & $0.30$ & $0.15$ \\
+        Độ sâu & 2 tầng Enc (1 chiều) + 2 tầng Dec & 2 tầng Enc (1 chiều) + 2 tầng Dec & 3 tầng Enc + 3 tầng Dec \\
+        Cơ chế đặc trưng & Truyền trực tiếp trạng thái cuối $(\mathbf{h}_n, \mathbf{c}_n)$ & Luong \emph{General} Attention chia $\sqrt{d}$ & 8-Head Attention, Sinusoidal PE, Pre-Norm \\
+        Dropout & $0.30$ & $0.30$ & $0.30$ \\
         Optimizer & Adam, $\text{lr}=10^{-3}$ & Adam, $\text{lr}=10^{-3}$ & Adam, $\beta_2=0.98$, $\epsilon=10^{-9}$ \\
-        LR Scheduler & \texttt{ReduceLROnPlateau} & \texttt{ReduceLROnPlateau} & \texttt{Noam}, $\text{warmup}=2{,}000$ \\
-        \textbf{Trainable Params} & \textbf{$9{,}578{,}354$} & \textbf{$9{,}906{,}290$} & \textbf{$11{,}160{,}946$} \\
+        LR Scheduler & \texttt{ReduceLROnPlateau} & \texttt{ReduceLROnPlateau} & \texttt{Noam}, $\text{warmup}=1{,}000$, $\gamma=0.5$ \\
+        \textbf{Trainable Params} & \textbf{$7{,}740{,}786$} & \textbf{$7{,}937{,}650$} & \textbf{$11{,}160{,}946$} \\
         \bottomrule
     \end{tabularx}
 \end{table}
