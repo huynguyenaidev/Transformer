@@ -3,25 +3,175 @@
 \section{Kết quả thực nghiệm và so sánh ba mô hình}
 \label{sec:experiments}
 
+Phần này đánh giá thực nghiệm ba kiến trúc \textbf{LSTM} thuần, \textbf{LSTM + Attention} và \textbf{Transformer} trên tập test \emph{Multi30k} ($1{,}000$ cặp câu $\text{EN}\rightarrow\text{DE}$). Cả ba mô hình sử dụng cùng tập dữ liệu, bộ từ vựng ($5{,}898$ từ nguồn / $8{,}050$ từ đích), \emph{random seed} ($42$), \emph{effective batch size} $128$, \emph{Label Smoothing} $0.1$, huấn luyện tối đa $30$ epoch và giải mã bằng \emph{Beam Search} ($B = 4$, \emph{Length Penalty} $\alpha = 0.6$).
+
 \subsection{So sánh hiệu năng tổng thể}
 \label{subsec:overall_comparison}
-\leavevmode
-% - Bảng tổng hợp từ outputs/comparison_test.csv và biểu đồ model_comparison.png
-% - So sánh BLEU-1..4, Test Loss, Perplexity, Token Accuracy giữa 3 mô hình
+
+Bảng~\ref{tab:overall_comparison} tổng hợp kết quả định lượng và chi phí tính toán của ba mô hình trên tập test, được minh họa ở Hình~\ref{fig:model_comparison}.
+
+\begin{table}[htb]
+    \centering
+    \caption{So sánh hiệu năng tổng thể giữa ba mô hình trên tập test \emph{Multi30k} ($1{,}000$ câu, Beam Search $B = 4$).}
+    \label{tab:overall_comparison}
+    \small
+    \setlength{\tabcolsep}{4.5pt}
+    \renewcommand{\arraystretch}{1.18}
+    \begin{tabularx}{\linewidth}{@{}Xccc@{}}
+        \toprule
+        \textbf{Tiêu chí đánh giá} & \textbf{LSTM} & \textbf{LSTM + Attention} & \textbf{Transformer} \\
+        \midrule
+        Trainable Parameters & $7{,}740{,}786$ & $7{,}937{,}650$ & $11{,}160{,}946$ \\
+        Best Epoch / 30 & $30$ & $24$ & $26$ \\
+        Best Val Loss ($\downarrow$) & $2.1483$ & $1.5580$ & $\mathbf{1.3893}$ \\
+        Test Loss ($\downarrow$) & $2.1671$ & $1.6081$ & $\mathbf{1.4313}$ \\
+        Perplexity ($\downarrow$) & $8.73$ & $4.99$ & $\mathbf{4.18}$ \\
+        Token Accuracy (\%) ($\uparrow$) & $57.05$ & $68.50$ & $\mathbf{71.11}$ \\
+        \midrule
+        BLEU-1 ($\uparrow$) & $52.59$ & $65.45$ & $\mathbf{67.78}$ \\
+        BLEU-2 ($\uparrow$) & $37.73$ & $52.20$ & $\mathbf{54.87}$ \\
+        BLEU-3 ($\uparrow$) & $28.70$ & $42.95$ & $\mathbf{45.70}$ \\
+        \textbf{BLEU-4} ($\uparrow$) & $22.17$ & $35.59$ & $\mathbf{38.35}$ \\
+        Brevity Penalty / Length Ratio & $1.0000$ / $1.0082$ & $1.0000$ / $1.0006$ & $0.9857$ / $0.9858$ \\
+        \midrule
+        Avg. Epoch Time (s) ($\downarrow$) & $15.20$ & $15.65$ & $\mathbf{8.23}$ \\
+        Peak VRAM (MB) ($\downarrow$) & $\mathbf{448.4}$ & $460.9$ & $769.4$ \\
+        Inference Speed (sents/s) ($\uparrow$) & $\mathbf{13.28}$ & $11.82$ & $9.39$ \\
+        Latency (ms/câu) ($\downarrow$) & $\mathbf{75.32}$ & $84.58$ & $106.48$ \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=\linewidth]{Graphics/model_comparison.png}
+    \caption{So sánh trực quan BLEU-4, thời gian huấn luyện mỗi epoch và tốc độ \emph{Autoregressive Inference} (Beam Search $B = 4$) giữa ba kiến trúc.}
+    \label{fig:model_comparison}
+\end{figure}
+
+Từ Bảng~\ref{tab:overall_comparison} và Hình~\ref{fig:model_comparison}, chất lượng dịch cải thiện rõ rệt qua từng kiến trúc:
+\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{LSTM $\to$ LSTM + Attention:} Chỉ bổ sung $196{,}864$ tham số ($+2.54\%$) cho lớp \emph{Luong Global Attention}, BLEU-4 tăng mạnh thêm $+13.42$ điểm ($22.17 \to 35.59$, tương đương $+60.5\%$), \emph{Perplexity} giảm $42.8\%$ ($8.73 \to 4.99$) và \emph{Token Accuracy} tăng $+11.45$ điểm phần trăm. Kết quả này cho thấy hạn chế chính của LSTM thuần là \emph{Information Bottleneck}, không phải thiếu tham số.
+    \item \textbf{LSTM + Attention $\to$ Transformer:} Transformer đạt kết quả cao nhất trên mọi chỉ số chất lượng: BLEU-4 đạt $\mathbf{38.35}$ ($+2.76$ so với LSTM + Attention và $+16.18$ so với LSTM thuần), \emph{Perplexity} giảm tiếp $16.2\%$ xuống $\mathbf{4.18}$ và \emph{Token Accuracy} đạt $\mathbf{71.11\%}$. Khoảng cách giữa Transformer và LSTM + Attention tăng dần từ BLEU-1 ($+2.33$) đến BLEU-4 ($+2.76$), cho thấy bản dịch của Transformer giữ mạch lạc cụm từ và cấu trúc câu tốt hơn. Kết quả này đạt được ngay cả khi Transformer chịu nhẹ \emph{Brevity Penalty} ($0.9857$, \emph{length ratio} $0.9858$).
+\end{itemize}
 
 \subsection{Quá trình hội tụ, chi phí bộ nhớ và đánh đổi tốc độ Training -- Inference}
 \label{subsec:convergence_speed}
-\leavevmode
-% - Biểu đồ loss_curves.png và so sánh Peak VRAM (liên hệ chi phí ma trận Attention O(B * H * L^2))
-% - Giải thích bằng toán: train Transformer nhanh ~3x (song song O(1)) nhưng inference chậm hơn do chưa có KV Cache (O(L^3 d))
+
+Hình~\ref{fig:loss_curves} trình bày đường cong \emph{Train Loss} và \emph{Validation Loss} của ba mô hình qua $30$ epoch.
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=\linewidth]{Graphics/loss_curves.png}
+    \caption{Đường cong \emph{Train Loss} (có \emph{Label Smoothing} $0.1$, \emph{Dropout} $0.3$) và \emph{Validation Loss} (Cross-Entropy thuần) qua $30$ epoch.}
+    \label{fig:loss_curves}
+\end{figure}
+
+\paragraph{Quá trình hội tụ.}
+Ở cả ba mô hình, \emph{Train Loss} cuối cùng ($2.04$--$2.65$) cao hơn \emph{Validation Loss} ($1.39$--$2.15$) do quá trình huấn luyện áp dụng \emph{Label Smoothing} ($0.1$) và \emph{Dropout} ($0.3$), trong khi đánh giá trên tập validation dùng Cross-Entropy chuẩn và tắt \emph{Dropout}. Diễn biến hội tụ cho thấy ba xu hướng khác biệt:
+\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{Transformer} có loss epoch $1$ cao nhất ($4.844$ trên tập val) do \emph{Noam Scheduler} khởi động từ \emph{learning rate} thấp, nhưng giảm nhanh nhất từ epoch $2$--$10$ và sớm ổn định quanh $1.39$--$1.40$ (tốt nhất tại epoch $26$ với $1.3893$).
+    \item \textbf{LSTM + Attention} giảm loss mạnh trong giai đoạn epoch $9$--$15$ khi cơ chế \emph{alignment} ổn định dần, đạt cực tiểu $1.5580$ tại epoch $24$ sau khi \emph{ReduceLROnPlateau} giảm \emph{learning rate} một nửa.
+    \item \textbf{LSTM thuần} hội tụ chậm nhất: đến epoch $30$, \emph{Validation Loss} vẫn đang giảm đều ($2.1483$, chưa kích hoạt giảm \emph{learning rate}) nhưng vẫn cách biệt lớn so với hai mô hình có Attention.
+\end{itemize}
+
+\paragraph{Đánh đổi về tốc độ và bộ nhớ.}
+Đối chiếu các chỉ số tài nguyên ở Bảng~\ref{tab:overall_comparison} xác nhận đúng các đánh đổi đã nêu ở Mục~\ref{subsec:complexity}:
+\begin{enumerate}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{Training nhanh gấp $\approx 1.9\times$:} Dù có nhiều tham số hơn ($11.16\text{M}$ so với $7.74\text{M}$ của LSTM và $7.94\text{M}$ của LSTM + Attention), Transformer chỉ mất $\mathbf{8.23\text{ s/epoch}}$, nhanh hơn $\mathbf{1.85\times}$ so với LSTM ($15.20\text{ s}$) và $\mathbf{1.90\times}$ so với LSTM + Attention ($15.65\text{ s}$) nhờ xử lý song song toàn bộ chuỗi thay vì lặp tuần tự.
+    \item \textbf{Peak VRAM tăng $\approx 1.7\times$:} Transformer tiêu thụ $769.4\text{ MB}$ VRAM, cao hơn $1.72\times$ so với LSTM ($448.4\text{ MB}$) và $1.67\times$ so với LSTM + Attention ($460.9\text{ MB}$), chủ yếu do lưu các ma trận \emph{attention weights} đa head cùng kích hoạt trung gian của các lớp FFN ($d_{\text{ff}} = 1024$) và bộ tham số lớn hơn.
+    \item \textbf{Autoregressive Inference chậm hơn khi chưa dùng KV Cache:} Với \emph{Beam Search} ($B = 4$) giải mã từng câu một, tốc độ Transformer đạt $9.39\text{ câu/s}$ ($106.48\text{ ms/câu}$), chậm hơn LSTM ($13.28\text{ câu/s}$, $+41.4\%$ độ trễ) và LSTM + Attention ($11.82\text{ câu/s}$, $+25.9\%$ độ trễ). Nguyên nhân là quá trình sinh tự hồi quy diễn ra tuần tự từng token; khi chưa áp dụng \emph{KV Cache} và \emph{batched Beam Search}, mỗi bước giải mã đều tính lại toàn bộ \emph{prefix} qua $3$ tầng Decoder đầy đủ của Transformer.
+\end{enumerate}
 
 \subsection{Phân tích hiệu năng theo độ dài câu nguồn}
 \label{subsec:bleu_by_length}
-\leavevmode
-% - Biểu đồ bleu_by_length.png và bảng BLEU-4 theo 5 bucket độ dài
-% - Kiểm chứng Information Bottleneck ở LSTM và độ bền của Transformer trên câu dài (26--100)
+
+Để đánh giá mức độ ảnh hưởng của độ dài câu lên chất lượng dịch, tập test $1{,}000$ câu được chia thành $5$ khoảng theo số token tiếng Anh. Bảng~\ref{tab:bleu_by_length} và Hình~\ref{fig:bleu_by_length} tổng hợp điểm BLEU-4 tương ứng.
+
+\begin{table}[htb]
+    \centering
+    \caption{Điểm BLEU-4 của ba mô hình theo $5$ khoảng độ dài câu nguồn tiếng Anh (độ dài tối đa thực tế trong tập test là $33$ token).}
+    \label{tab:bleu_by_length}
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.18}
+    \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccccc@{}}
+        \toprule
+        \textbf{Khoảng độ dài (EN)} & \textbf{Số câu ($n$)} & \textbf{LSTM} & \textbf{LSTM + Attn} & \textbf{Transformer} & \textbf{$\Delta_{\text{Trans.} - \text{Attn}}$} \\
+        \midrule
+        $1$--$10$ & $283$ & $26.66$ & $39.15$ & $\mathbf{39.48}$ & $+0.33$ \\
+        $11$--$15$ & $494$ & $24.22$ & $37.50$ & $\mathbf{40.61}$ & $+3.11$ \\
+        $16$--$20$ & $167$ & $19.84$ & $34.46$ & $\mathbf{37.62}$ & $+3.16$ \\
+        $21$--$25$ & $40$ & $8.66$ & $21.60$ & $\mathbf{26.18}$ & $+4.58$ \\
+        $26$--$100$ (max $33$) & $16$ & $11.67$ & $23.37$ & $\mathbf{27.09}$ & $+3.72$ \\
+        \midrule
+        \textbf{Toàn bộ tập test} & $\mathbf{1{,}000}$ & $\mathbf{22.17}$ & $\mathbf{35.59}$ & $\mathbf{38.35}$ & $\mathbf{+2.76}$ \\
+        \bottomrule
+    \end{tabular*}
+\end{table}
+
+\begin{figure}[htb]
+    \centering
+    \includegraphics[width=0.88\linewidth]{Graphics/bleu_by_length.png}
+    \caption{Biến thiên BLEU-4 theo độ dài câu nguồn tiếng Anh của ba mô hình trên tập test \emph{Multi30k}.}
+    \label{fig:bleu_by_length}
+\end{figure}
+
+Từ Bảng~\ref{tab:bleu_by_length} và Hình~\ref{fig:bleu_by_length} có thể rút ra ba nhận xét chính:
+\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{Suy giảm mạnh ở LSTM thuần:} Khi độ dài tăng từ nhóm $1$--$10$ lên $21$--$25$ token, BLEU-4 của LSTM thuần giảm từ $26.66$ xuống còn $8.66$ (mất $18.00$ điểm, tương đương $-67.5\%$). Điều này kiểm chứng trực tiếp hạn chế \emph{Information Bottleneck} khi toàn bộ câu nguồn bị nén vào một \emph{context vector} cố định.
+    \item \textbf{Ưu thế của Transformer nới rộng trên câu dài:} Ở nhóm câu ngắn ($1$--$10$ token), LSTM + Attention ($39.15$) gần ngang bằng Transformer ($39.48$, chênh $+0.33$). Khi câu dài dần, khoảng cách của Transformer mở rộng rõ rệt: $+3.11$ ($11$--$15$), $+3.16$ ($16$--$20$), $+4.58$ ($21$--$25$) và $+3.72$ ($26$--$100$). Tính từ nhóm $1$--$10$ sang $21$--$25$, mức giảm tương đối của Transformer ($-33.7\%$) thấp hơn đáng kể so với LSTM + Attention ($-44.8\%$) và LSTM thuần ($-67.5\%$), phản ánh lợi thế của kết nối trực tiếp toàn cục trong \emph{Self-Attention}.
+    \item \textbf{Biến động ở nhóm $26$--$100$:} Điểm số cả ba mô hình đều nhích nhẹ so với nhóm $21$--$25$ ($8.66 \to 11.67$, $21.60 \to 23.37$, $26.18 \to 27.09$) do cỡ mẫu rất nhỏ ($n = 16$, tối đa $33$ token) làm tăng biến động thống kê; tuy vậy, thứ hạng và khoảng cách vượt trội của Transformer vẫn ổn định.
+\end{itemize}
 
 \subsection{Đánh giá định tính qua các bản dịch mẫu}
 \label{subsec:qualitative_examples}
-\leavevmode
-% - Bảng đối chiếu 3--4 câu mẫu (câu ngắn, câu dài nhiều mệnh đề, trường hợp <UNK>)
+
+Bảng~\ref{tab:qualitative_examples} đối chiếu bản dịch của ba mô hình trên $4$ câu mẫu tiêu biểu từ tập test, bao phủ các tình huống: câu ngắn cơ bản, từ hiếm/\emph{OOV}, câu dài hai mệnh đề và câu nhiều cụm danh từ phức tạp.
+
+\begin{table}[H]
+    \centering
+    \caption{Đối chiếu bản dịch mẫu của ba mô hình trên tập test \emph{Multi30k} (Beam Search $B = 4$).}
+    \label{tab:qualitative_examples}
+    \footnotesize
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{1.22}
+    \begin{tabularx}{\linewidth}{@{}lX@{}}
+        \toprule
+        \multicolumn{2}{@{}l@{}}{\textbf{Mẫu 1 (Câu ngắn, 9 tokens):}} \\
+        \textbf{Source (EN)} & \emph{people are fixing the roof of a house .} \\
+        \textbf{Reference} & Leute Reparieren das Dach eines Hauses . \\
+        \textbf{LSTM} & Leute , die an einer \texttt{<UNK>} teilnehmen . \\
+        \textbf{LSTM + Attn} & Menschen reparieren das Dach eines Hauses . \\
+        \textbf{Transformer} & Leute reparieren das Dach eines Hauses . \\
+        \midrule
+        \multicolumn{2}{@{}l@{}}{\textbf{Mẫu 2 (Từ hiếm / OOV, 10 tokens):}} \\
+        \textbf{Source (EN)} & \emph{a group of people standing in front of an igloo .} \\
+        \textbf{Reference} & Eine Gruppe von Menschen steht vor einem Iglu . \\
+        \textbf{LSTM} & Eine Gruppe von Menschen steht vor einem \texttt{<UNK>} . \\
+        \textbf{LSTM + Attn} & Eine Gruppe von Menschen steht vor einem \texttt{<UNK>} . \\
+        \textbf{Transformer} & Eine Gruppe von Menschen steht vor einem Iglu . \\
+        \midrule
+        \multicolumn{2}{@{}l@{}}{\textbf{Mẫu 3 (Câu dài hai mệnh đề, 27 tokens):}} \\
+        \textbf{Source (EN)} & \emph{a boy in a red uniform is attempting to avoid getting out at home plate , while the catcher in the blue uniform is attempting to catch him .} \\
+        \textbf{Reference} & Ein Junge in einem roten Trikot versucht , die Home Base zu erreichen , w\"ahrend der Catcher im blauen Trikot versucht , ihn zu fangen . \\
+        \textbf{LSTM} & Ein Junge in einem roten Trikot versucht den Ball zu fangen , w\"ahrend ein anderer Mann auf dem R\"ucken versucht , im Hintergrund zu sehen . \\
+        \textbf{LSTM + Attn} & Ein Junge in einem roten Trikot versucht den \texttt{<UNK>} zu \texttt{<UNK>} , w\"ahrend der F\"anger im blauen Trikot versucht , ihn zu fangen . \\
+        \textbf{Transformer} & Ein Junge in einem roten Trikot versucht , einen Teller \texttt{<UNK>} , w\"ahrend der F\"anger im blauen Trikot versucht , ihn zu fangen . \\
+        \midrule
+        \multicolumn{2}{@{}l@{}}{\textbf{Mẫu 4 (Câu dài nhiều cụm danh từ \& lỗi lặp, 25 tokens):}} \\
+        \textbf{Source (EN)} & \emph{a man in light colored clothing photographs a group of men wearing dark suits and hats standing around a woman dressed in a strapless gown .} \\
+        \textbf{Reference} & Ein hell gekleideter Mann fotografiert eine Gruppe von M\"annern in dunklen Anz\"ugen und mit H\"uten , die um eine Frau in einem tr\"agerlosen Kleid herum stehen . \\
+        \textbf{LSTM} & Ein Mann in dunkler Kleidung , die eine Gruppe von \texttt{<UNK>} und eine Frau , die sich an einem Tisch in der Hand und \texttt{<UNK>} tragen , die beide tragen . \\
+        \textbf{LSTM + Attn} & Ein Mann in heller Kleidung liest eine Gruppe von M\"annern in dunkler Kleidung , die sich um eine Frau in einem \texttt{<UNK>} in \texttt{<UNK>} Kleidung steht . \\
+        \textbf{Transformer} & Ein Mann in hellen Kleidern macht Fotos eine Gruppe von M\"annern in dunklen Anz\"ugen und H\"uten und H\"uten und H\"uten , die als eine Frau in einem \texttt{<UNK>} tragen . \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Các ví dụ ở Bảng~\ref{tab:qualitative_examples} minh họa rõ ba điểm sau:
+\begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
+    \item \textbf{Sinh nội dung sai lệch (\emph{hallucination}) ở LSTM thuần:} Ngay ở câu ngắn (Mẫu 1), LSTM thuần đã bỏ lỡ cụm \emph{``fixing the roof''} và dịch sai hoàn toàn (\emph{``tham gia một \texttt{<UNK>}''}). Trên câu dài $25$--$27$ token (Mẫu 3 và Mẫu 4), mô hình chỉ giữ được phần mở đầu (\emph{``Ein Junge in einem roten Trikot''}), còn mệnh đề sau bị lệch nghĩa hoặc sai màu sắc (\emph{``light colored''} $\to$ \emph{``dunkler''}).
+    \item \textbf{Khả năng \emph{alignment} ngữ nghĩa tốt hơn của Attention và Transformer:} Ở Mẫu 3, cả LSTM + Attention lẫn Transformer đều bảo toàn trọn vẹn mệnh đề phụ phía sau (\emph{``w\"ahrend der F\"anger im blauen Trikot versucht , ihn zu fangen .''}). Tuy nhiên, Transformer chính xác hơn ở từ tần suất thấp và chi tiết mô tả: dịch đúng \emph{``igloo''} $\to$ \emph{``Iglu''} (Mẫu 2, trong khi hai mô hình LSTM đều xuất \texttt{<UNK>}), giữ đúng động từ \emph{``photographs''} $\to$ \emph{``macht Fotos''} và cụm \emph{``dunklen Anz\"ugen und H\"uten''} (Mẫu 4, nơi LSTM + Attention dịch nhầm sang \emph{``liest''}).
+    \item \textbf{Hạn chế còn tồn tại (OOV và lặp cụm từ):} Do sử dụng \emph{word-level tokenization} với ngưỡng tần suất tối thiểu $f_{\min} = 2$, cả ba mô hình vẫn gặp \texttt{<UNK>} hoặc dịch sát nghĩa ở thuật ngữ hiếm (\emph{``home plate''} $\to$ \emph{``Teller''}, \emph{``strapless gown''} $\to$ \texttt{<UNK>}). Ngoài ra, ở Mẫu 4, Transformer xuất hiện lỗi lặp từ cục bộ (\emph{``und H\"uten und H\"uten und H\"uten''}), lỗi thường gặp ở \emph{Autoregressive Beam Search} khi chưa có \emph{repetition penalty} hoặc \emph{coverage} trên câu nhiều cụm danh từ song song.
+\end{itemize}

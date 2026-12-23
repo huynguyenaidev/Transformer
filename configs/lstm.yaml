@@ -30,7 +30,7 @@ model:
   hidden_dim: 256
   num_layers: 2
   dropout: 0.3
-  bidirectional: true
+  bidirectional: false
   reverse_src: false # Đảo thứ tự content tokens câu nguồn (Sutskever et al., 2014)
   tie_embeddings: false
 
