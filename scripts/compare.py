@@ -16,6 +16,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.evaluation.visualize import (
+    format_model_name,
     plot_bleu_by_length,
     plot_loss_curves,
     plot_model_comparison,
@@ -125,7 +126,7 @@ def main() -> None:
         writer.writeheader()
         writer.writerows(csv_rows)
 
-    title_models = " vs ".join(summaries.keys())
+    title_models = " vs ".join(format_model_name(k) for k in summaries)
     loss_fig = plot_loss_curves(
         histories,
         save_path=graphics_dir / "loss_curves.png",

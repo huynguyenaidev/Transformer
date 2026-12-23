@@ -20,6 +20,17 @@ def _normalize_src_mask(src_mask: Tensor, src_len: int) -> Tensor:
     ``Evaluator`` truyền mask dạng 4D ``(B, 1, 1, src_len)`` (giống Transformer),
     trong khi gọi trực tiếp có thể truyền 2D ``(B, src_len)``. Hàm này xử lý
     đồng nhất cả hai trường hợp.
+
+    Args:
+        src_mask: Tensor mask nguồn có shape ``(batch_size, src_len)`` hoặc
+            ``(batch_size, 1, 1, src_len)``.
+        src_len: Độ dài chuỗi nguồn kỳ vọng để kiểm tra tính khớp kích thước.
+
+    Returns:
+        Boolean tensor shape ``(batch_size, src_len)``.
+
+    Raises:
+        ValueError: Nếu chiều dài mask sau chuẩn hóa không bằng ``src_len``.
     """
     mask = src_mask.bool()
     if mask.ndim > 2:
@@ -172,7 +183,11 @@ class BahdanauAttention(nn.Module):
             src_mask: Mask boolean shape ``(batch_size, src_len)``.
 
         Returns:
-            Bộ ``(context, attn_weights)``.
+            Bộ ``(context, attn_weights)`` với:
+                - ``context``: shape ``(batch_size, tgt_len, enc_output_dim)``
+                  (hoặc ``(batch_size, enc_output_dim)`` nếu ``query`` là 2D).
+                - ``attn_weights``: shape ``(batch_size, tgt_len, src_len)``
+                  (hoặc ``(batch_size, src_len)`` nếu ``query`` là 2D).
         """
         single_step = query.ndim == 2
         if single_step:
@@ -251,7 +266,18 @@ class LSTMAttentionEncoder(nn.Module):
             self.bridge_c = None
 
     def _project_state(self, state: Tensor, bridge: nn.Linear | None) -> Tensor:
-        """Gộp hướng xuôi/ngược (nếu có) và chiếu về ``(num_layers, B, dec_hidden_dim)``."""
+        """Gộp hướng xuôi/ngược (nếu có) và chiếu về ``(num_layers, batch_size, dec_hidden_dim)``.
+
+        Args:
+            state: Tensor trạng thái từ Encoder LSTM, shape
+                ``(num_layers * num_directions, batch_size, enc_hidden_dim)``.
+            bridge: Layer ``nn.Linear`` chiếu từ ``output_dim`` về ``dec_hidden_dim``
+                (``None`` nếu hai kích thước đã bằng nhau).
+
+        Returns:
+            Tensor trạng thái khởi tạo cho Decoder,
+            shape ``(num_layers, batch_size, dec_hidden_dim)``.
+        """
         batch_size = state.shape[1]
         if self.bidirectional:
             state = state.view(self.num_layers, 2, batch_size, self.enc_hidden_dim)
@@ -623,7 +649,15 @@ class LSTMAttentionSeq2Seq(nn.Module):
         return dec_out
 
     def project(self, decoder_output: Tensor) -> Tensor:
-        """Chiếu biểu diễn Decoder sang logits trên không gian target vocabulary."""
+        """Chiếu biểu diễn Decoder sang logits trên không gian target vocabulary.
+
+        Args:
+            decoder_output: Tensor đầu ra Decoder,
+                shape ``(batch_size, tgt_len, dec_hidden_dim)``.
+
+        Returns:
+            Tensor logits, shape ``(batch_size, tgt_len, tgt_vocab_size)``.
+        """
         return self.projection(decoder_output)
 
     def forward(

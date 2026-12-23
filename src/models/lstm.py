@@ -64,7 +64,18 @@ class CustomLSTMCell(nn.Module):
         x_t: Tensor,
         state: tuple[Tensor, Tensor],
     ) -> tuple[Tensor, Tensor]:
-        """Tính một bước LSTM trực tiếp từ vector đầu vào ``x_t``."""
+        """Tính một bước LSTM trực tiếp từ vector đầu vào ``x_t``.
+
+        Args:
+            x_t: Tensor đầu vào tại bước thời gian ``t``,
+                shape ``(batch_size, input_size)``.
+            state: Bộ ``(h_prev, c_prev)``, mỗi tensor có shape
+                ``(batch_size, hidden_size)``.
+
+        Returns:
+            Bộ ``(h_next, c_next)`` ở bước ``t``, mỗi tensor có shape
+            ``(batch_size, hidden_size)``.
+        """
         return self.forward_projected(self.x2h(x_t), state)
 
 
@@ -124,7 +135,22 @@ class CustomLSTM(nn.Module):
         mask: Tensor | None,
         reverse: bool = False,
     ) -> tuple[Tensor, tuple[Tensor, Tensor]]:
-        """Chạy một hướng LSTM qua toàn bộ ``seq_len`` bước thời gian."""
+        """Chạy một hướng LSTM qua toàn bộ ``seq_len`` bước thời gian.
+
+        Args:
+            cell: Thực thể ``CustomLSTMCell`` cho tầng và hướng hiện tại.
+            x_seq: Tensor chuỗi đầu vào, shape ``(batch_size, seq_len, input_size)``.
+            h_init: Hidden state khởi tạo, shape ``(batch_size, hidden_size)``.
+            c_init: Cell state khởi tạo, shape ``(batch_size, hidden_size)``.
+            mask: Mask boolean tùy chọn, shape ``(batch_size, seq_len)``
+                (``True`` ở token hợp lệ, ``False`` ở ``<PAD>``).
+            reverse: Nếu ``True``, duyệt ngược từ ``seq_len - 1`` về ``0``.
+
+        Returns:
+            Bộ ``(out_seq, (h_final, c_final))`` với:
+                - ``out_seq``: shape ``(batch_size, seq_len, hidden_size)``.
+                - ``h_final``, ``c_final``: shape ``(batch_size, hidden_size)``.
+        """
         seq_len = x_seq.shape[1]
         # Chiếu x2h cho cả chuỗi trong 1 phép nhân ma trận duy nhất
         x_proj = cell.x2h(x_seq)
@@ -282,7 +308,17 @@ class LSTMEncoder(nn.Module):
         state: Tensor,
         bridge: nn.Linear,
     ) -> Tensor:
-        """Gộp trạng thái chiều xuôi và ngược từ ``(2 * L, B, H)`` thành ``(L, B, H)``."""
+        """Gộp trạng thái chiều xuôi và ngược từ ``(2 * num_layers, B, H)`` thành ``(num_layers, B, H)``.
+
+        Args:
+            state: Tensor trạng thái (``hidden`` hoặc ``cell``) từ Bi-LSTM,
+                shape ``(2 * num_layers, batch_size, hidden_dim)``.
+            bridge: Layer ``nn.Linear`` chiếu từ ``2 * hidden_dim`` về ``hidden_dim``.
+
+        Returns:
+            Tensor trạng thái sau khi gộp và áp dụng ``tanh``,
+            shape ``(num_layers, batch_size, hidden_dim)``.
+        """
         batch_size = state.shape[1]
         state = state.view(self.num_layers, 2, batch_size, self.hidden_dim)
         merged = torch.cat([state[:, 0], state[:, 1]], dim=-1)
@@ -385,7 +421,23 @@ class LSTMSeq2Seq(nn.Module):
         bidirectional: bool = False,
         tie_embeddings: bool = False,
     ) -> None:
-        """Khởi tạo mô hình LSTMSeq2Seq."""
+        """Khởi tạo mô hình LSTMSeq2Seq.
+
+        Args:
+            src_vocab_size: Kích thước vocabulary ngôn ngữ nguồn.
+            tgt_vocab_size: Kích thước vocabulary ngôn ngữ đích.
+            embed_dim: Số chiều token embedding.
+            hidden_dim: Số chiều hidden state của Encoder và Decoder LSTM.
+            num_layers: Số tầng LSTM xếp chồng.
+            dropout: Xác suất Dropout.
+            pad_idx: Index của special token ``<PAD>``.
+            bidirectional: Có dùng LSTM hai chiều ở Encoder hay không.
+            tie_embeddings: Có chia sẻ trọng số giữa target embedding và
+                output projection hay không (yêu cầu ``embed_dim == hidden_dim``).
+
+        Raises:
+            ValueError: Nếu ``tie_embeddings=True`` nhưng ``embed_dim != hidden_dim``.
+        """
         super().__init__()
         if tie_embeddings and embed_dim != hidden_dim:
             raise ValueError(
@@ -443,7 +495,17 @@ class LSTMSeq2Seq(nn.Module):
         tgt_vocab_size: int,
         pad_idx: int = 0,
     ) -> LSTMSeq2Seq:
-        """Khởi tạo ``LSTMSeq2Seq`` từ dictionary cấu hình (``configs/lstm.yaml``)."""
+        """Khởi tạo ``LSTMSeq2Seq`` từ dictionary cấu hình (``configs/lstm.yaml``).
+
+        Args:
+            config: Dictionary cấu hình đầy đủ (có khóa ``"model"``) hoặc chỉ nhánh ``model``.
+            src_vocab_size: Kích thước vocabulary ngôn ngữ nguồn.
+            tgt_vocab_size: Kích thước vocabulary ngôn ngữ đích.
+            pad_idx: Index của special token ``<PAD>``.
+
+        Returns:
+            Thực thể ``LSTMSeq2Seq`` đã khởi tạo.
+        """
         model_cfg = config.get("model", config)
         return cls(
             src_vocab_size=src_vocab_size,
@@ -462,7 +524,16 @@ class LSTMSeq2Seq(nn.Module):
         src: Tensor,
         src_mask: Tensor | None = None,
     ) -> tuple[Tensor, Tensor]:
-        """Mã hóa câu nguồn thành ``(hidden, cell)``."""
+        """Mã hóa câu nguồn thành ``(hidden, cell)``.
+
+        Args:
+            src: Tensor chỉ số token nguồn, shape ``(batch_size, src_len)``.
+            src_mask: Tham số tùy chọn (giữ tương thích interface ``Evaluator``).
+
+        Returns:
+            Bộ ``(hidden, cell)``, mỗi tensor có shape
+            ``(num_layers, batch_size, hidden_dim)``.
+        """
         _ = src_mask
         return self.encoder(src)
 
@@ -472,14 +543,32 @@ class LSTMSeq2Seq(nn.Module):
         encoder_output: tuple[Tensor, Tensor],
         src_mask: Tensor | None = None,
     ) -> Tensor:
-        """Giải mã chuỗi đích dựa trên ``(hidden, cell)`` của Encoder."""
+        """Giải mã chuỗi đích dựa trên ``(hidden, cell)`` của Encoder.
+
+        Args:
+            tgt: Tensor chỉ số token đích, shape ``(batch_size, tgt_len)``.
+            encoder_output: Bộ ``(hidden, cell)`` từ ``encode``, mỗi tensor có shape
+                ``(num_layers, batch_size, hidden_dim)``.
+            src_mask: Tham số tùy chọn (giữ tương thích interface ``Evaluator``).
+
+        Returns:
+            Tensor biểu diễn đầu ra Decoder, shape ``(batch_size, tgt_len, hidden_dim)``.
+        """
         _ = src_mask
         hidden, cell = encoder_output
         dec_out, _ = self.decoder(tgt, hidden, cell)
         return dec_out
 
     def project(self, decoder_output: Tensor) -> Tensor:
-        """Chiếu biểu diễn Decoder sang logits trên không gian target vocabulary."""
+        """Chiếu biểu diễn Decoder sang logits trên không gian target vocabulary.
+
+        Args:
+            decoder_output: Tensor đầu ra Decoder,
+                shape ``(batch_size, tgt_len, hidden_dim)``.
+
+        Returns:
+            Tensor logits, shape ``(batch_size, tgt_len, tgt_vocab_size)``.
+        """
         return self.projection(decoder_output)
 
     def forward(
@@ -489,7 +578,18 @@ class LSTMSeq2Seq(nn.Module):
         src_mask: Tensor | None = None,
         tgt_mask: Tensor | None = None,
     ) -> Tensor:
-        """Lan truyền xuôi toàn bộ mô hình LSTM Seq2Seq."""
+        """Lan truyền xuôi toàn bộ mô hình LSTM Seq2Seq.
+
+        Args:
+            src: Tensor chỉ số token nguồn, shape ``(batch_size, src_len)``.
+            tgt: Tensor chỉ số token đích đầu vào (đã bỏ token cuối),
+                shape ``(batch_size, tgt_len)``.
+            src_mask: Không dùng (giữ tương thích chữ ký chung).
+            tgt_mask: Không dùng (giữ tương thích chữ ký chung).
+
+        Returns:
+            Tensor logits dự đoán, shape ``(batch_size, tgt_len, tgt_vocab_size)``.
+        """
         _ = src_mask, tgt_mask
         state = self.encode(src)
         dec_out = self.decode(tgt, state)

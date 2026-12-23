@@ -49,7 +49,8 @@ def scaled_dot_product_attention(
         else:
             scores = scores.masked_fill(mask == 0, mask_value)
 
-    attention_weights = torch.softmax(scores, dim=-1)
+    # Tính softmax ở float32 để ổn định số học khi bật AMP (float16/bfloat16)
+    attention_weights = torch.softmax(scores.float(), dim=-1).to(value.dtype)
     weights_for_context = dropout(attention_weights) if dropout is not None else attention_weights
     context = torch.matmul(weights_for_context, value)
     return context, attention_weights

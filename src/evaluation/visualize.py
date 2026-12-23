@@ -16,6 +16,26 @@ import numpy as np
 from torch import Tensor
 
 
+_MODEL_DISPLAY_NAMES: dict[str, str] = {
+    "lstm": "LSTM",
+    "lstm_attn": "LSTM + Attention",
+    "lstm_attention": "LSTM + Attention",
+    "transformer": "Transformer",
+}
+
+
+def format_model_name(name: str) -> str:
+    """Chuyển tên mã mô hình (snake_case) sang tên hiển thị đẹp cho biểu đồ.
+
+    Args:
+        name: Tên định danh mô hình (ví dụ ``"lstm_attn"``).
+
+    Returns:
+        Tên hiển thị chuẩn cho báo cáo (ví dụ ``"LSTM + Attention"``).
+    """
+    return _MODEL_DISPLAY_NAMES.get(name.lower(), name)
+
+
 def _ensure_parent_dir(save_path: str | Path) -> Path:
     """Đảm bảo thư mục cha của ``save_path`` tồn tại trước khi lưu ảnh.
 
@@ -53,8 +73,9 @@ def plot_loss_curves(
         epochs = [r["epoch"] for r in records]
         train_loss = [r["train_loss"] for r in records]
         val_loss = [r["val_loss"] for r in records]
-        axes[0].plot(epochs, train_loss, marker="o", markersize=3, label=name)
-        axes[1].plot(epochs, val_loss, marker="o", markersize=3, label=name)
+        label = format_model_name(name)
+        axes[0].plot(epochs, train_loss, marker="o", markersize=3.5, linewidth=1.8, label=label)
+        axes[1].plot(epochs, val_loss, marker="o", markersize=3.5, linewidth=1.8, label=label)
 
     axes[0].set_title("Train Loss")
     axes[0].set_xlabel("Epoch")
@@ -96,31 +117,35 @@ def plot_model_comparison(
     """
     out_path = _ensure_parent_dir(save_path)
     model_names = list(summaries.keys())
+    display_names = [format_model_name(m) for m in model_names]
     n_metrics = len(metric_keys)
-    fig, axes = plt.subplots(1, n_metrics, figsize=(4.6 * n_metrics, 4.5))
+    fig, axes = plt.subplots(1, n_metrics, figsize=(4.8 * n_metrics, 4.6))
     if n_metrics == 1:
         axes = [axes]
 
     colors = plt.cm.Set2(np.linspace(0, 0.8, max(len(model_names), 1)))
     for ax, (key, label) in zip(axes, metric_keys, strict=True):
         values = [float(summaries[m].get(key, 0.0)) for m in model_names]
-        bars = ax.bar(model_names, values, color=colors, edgecolor="black", linewidth=0.6)
-        ax.set_title(label, fontsize=10.5)
+        max_val = max(values) if values else 1.0
+        bars = ax.bar(display_names, values, color=colors, edgecolor="black", linewidth=0.7)
+        ax.set_title(label, fontsize=11, fontweight="bold")
+        ax.set_ylim(0.0, max_val * 1.15 if max_val > 0 else 1.0)
         ax.grid(axis="y", alpha=0.3)
-        ax.tick_params(axis="x", rotation=15)
+        ax.tick_params(axis="x", rotation=10, labelsize=9.5)
         for bar, val in zip(bars, values, strict=True):
             ax.text(
                 bar.get_x() + bar.get_width() / 2.0,
-                bar.get_height(),
+                bar.get_height() + max_val * 0.018,
                 f"{val:.2f}",
                 ha="center",
                 va="bottom",
-                fontsize=9,
+                fontsize=9.5,
+                fontweight="medium",
             )
 
-    fig.suptitle("So sánh hiệu năng các mô hình", fontsize=13, fontweight="bold")
+    fig.suptitle("So sánh hiệu năng các mô hình", fontsize=13.5, fontweight="bold")
     fig.tight_layout()
-    fig.savefig(out_path, dpi=200, bbox_inches="tight")
+    fig.savefig(out_path, dpi=220, bbox_inches="tight")
     plt.close(fig)
     return out_path
 
@@ -140,21 +165,35 @@ def plot_bleu_by_length(
         Đường dẫn ``Path`` tới file ảnh đã lưu.
     """
     out_path = _ensure_parent_dir(save_path)
-    fig, ax = plt.subplots(figsize=(8.0, 4.8))
+    fig, ax = plt.subplots(figsize=(8.4, 5.0))
 
+    x_labels: list[str] = []
     for name, buckets in results_by_model.items():
-        labels = [str(b["bucket"]) for b in buckets]
+        if not x_labels:
+            x_labels = [
+                f"{b['bucket']}\n(n={b['count']})" if "count" in b else str(b["bucket"])
+                for b in buckets
+            ]
         scores = [float(b["BLEU-4"]) for b in buckets]
-        ax.plot(labels, scores, marker="o", linewidth=2, label=name)
+        ax.plot(
+            range(len(scores)),
+            scores,
+            marker="o",
+            markersize=6,
+            linewidth=2.2,
+            label=format_model_name(name),
+        )
 
-    ax.set_title("BLEU-4 theo độ dài câu nguồn (EN)")
-    ax.set_xlabel("Khoảng số token câu nguồn")
-    ax.set_ylabel("BLEU-4")
+    ax.set_xticks(range(len(x_labels)))
+    ax.set_xticklabels(x_labels, fontsize=9.5)
+    ax.set_title("BLEU-4 theo độ dài câu nguồn (EN)", fontsize=12.5, fontweight="bold")
+    ax.set_xlabel("Khoảng số token câu nguồn (kèm số lượng câu n)", fontsize=10.5)
+    ax.set_ylabel("BLEU-4", fontsize=10.5)
     ax.grid(True, alpha=0.3)
-    ax.legend()
+    ax.legend(fontsize=10)
 
     fig.tight_layout()
-    fig.savefig(out_path, dpi=200, bbox_inches="tight")
+    fig.savefig(out_path, dpi=220, bbox_inches="tight")
     plt.close(fig)
     return out_path
 
@@ -166,6 +205,7 @@ def plot_attention_heatmap(
     save_path: str | Path = "report/Graphics/attention_heatmap.png",
     title: str = "Attention Heatmap",
     head_idx: int | None = None,
+    vmax: float | None = None,
 ) -> Path:
     """Vẽ Attention Heatmap cho một head cụ thể hoặc trung bình qua tất cả heads.
 
@@ -178,6 +218,8 @@ def plot_attention_heatmap(
         title: Tiêu đề biểu đồ.
         head_idx: Nếu truyền chỉ số head (khi ``attention`` là 3D) sẽ vẽ riêng head đó;
             nếu ``None`` sẽ lấy trung bình trên chiều heads.
+        vmax: Giá trị trần cho thang màu. Nếu ``None``, tự động co giãn theo
+            giá trị lớn nhất của ma trận để tăng độ tương phản.
 
     Returns:
         Đường dẫn ``Path`` tới file ảnh đã lưu.
@@ -196,22 +238,23 @@ def plot_attention_heatmap(
     # Cắt ma trận cho khớp số token thực tế
     matrix = matrix[: len(tgt_tokens), : len(src_tokens)]
     out_path = _ensure_parent_dir(save_path)
+    effective_vmax = float(vmax) if vmax is not None else max(float(matrix.max()), 1e-6)
 
-    fig_w = max(6.0, len(src_tokens) * 0.55)
-    fig_h = max(4.5, len(tgt_tokens) * 0.48)
+    fig_w = max(6.5, len(src_tokens) * 0.58)
+    fig_h = max(4.8, len(tgt_tokens) * 0.50)
     fig, ax = plt.subplots(figsize=(fig_w, fig_h))
-    im = ax.imshow(matrix, cmap="viridis", aspect="auto", vmin=0.0, vmax=1.0)
+    im = ax.imshow(matrix, cmap="viridis", aspect="auto", vmin=0.0, vmax=effective_vmax)
     fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
 
     ax.set_xticks(range(len(src_tokens)))
-    ax.set_xticklabels(src_tokens, rotation=45, ha="right", fontsize=9)
+    ax.set_xticklabels(src_tokens, rotation=45, ha="right", fontsize=9.5)
     ax.set_yticks(range(len(tgt_tokens)))
-    ax.set_yticklabels(tgt_tokens, fontsize=9)
-    ax.set_xlabel("Source / Key tokens")
-    ax.set_ylabel("Target / Query tokens")
-    ax.set_title(title, fontsize=12, fontweight="bold")
+    ax.set_yticklabels(tgt_tokens, fontsize=9.5)
+    ax.set_xlabel("Source / Key tokens", fontsize=10.5)
+    ax.set_ylabel("Target / Query tokens", fontsize=10.5)
+    ax.set_title(title, fontsize=11.5, fontweight="bold", pad=10)
 
     fig.tight_layout()
-    fig.savefig(out_path, dpi=200, bbox_inches="tight")
+    fig.savefig(out_path, dpi=220, bbox_inches="tight")
     plt.close(fig)
     return out_path

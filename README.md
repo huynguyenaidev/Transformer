@@ -10,7 +10,6 @@ Transformer/
 ├── report/                    # Báo cáo LaTeX
 │   └── Graphics/              # Xuất biểu đồ/attention heatmap trực tiếp vào đây
 ├── configs/                   # Cấu hình hyperparameter riêng cho từng model
-│   ├── base.yaml              # seed, batch_size, lr, epochs, data path...
 │   ├── lstm.yaml
 │   ├── lstm_attn.yaml
 │   └── transformer.yaml
@@ -122,6 +121,23 @@ Kết quả được xuất ra `outputs/comparison_test.csv` và 3 biểu đồ 
 - `loss_curves.png`
 - `model_comparison.png`
 - `bleu_by_length.png`
+
+### 5. Phân tích chuyên sâu Transformer (Attention, Positional Encoding & Ablation Study)
+
+```bash
+# Vẽ Positional Encoding & Attention Heatmaps (Cross-Attention, Encoder Self-Attention, Multi-Head Grid)
+python scripts/analyze_transformer.py --config configs/transformer.yaml
+
+# Chạy thêm Ablation Study (pe_learned, pe_none, post_norm, heads_1)
+python scripts/analyze_transformer.py --config configs/transformer.yaml --run-ablation
+```
+
+Biểu đồ được lưu vào `report/Graphics/`:
+- `transformer_positional_encoding.png`
+- `transformer_cross_attention.png`
+- `transformer_encoder_self_attention.png`
+- `transformer_multihead_attention.png`
+- `transformer_ablation.png` (và bảng `outputs/ablation_transformer.csv` khi bật `--run-ablation`)
 
 ## Ghi chú thiết kế
 
