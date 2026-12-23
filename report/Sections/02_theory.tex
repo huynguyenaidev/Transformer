@@ -20,7 +20,11 @@ trong đó $\mathbf{W}_{xh} \in \mathbb{R}^{d \times d_{\text{in}}}$, $\mathbf{W
 
 Hạn chế lớn nhất của RNN nằm ở quá trình \emph{Backpropagation Through Time} (BPTT). Để cập nhật trọng số dựa trên sai số ở cuối câu (bước $n$) theo ảnh hưởng của token đầu câu (bước $1$), gradient phải nhân liên tiếp qua toàn bộ chuỗi Jacobian trung gian:
 \begin{equation}
-    \frac{\partial \mathbf{h}_n}{\partial \mathbf{h}_1} = \prod_{k=2}^{n} \frac{\partial \mathbf{h}_k}{\partial \mathbf{h}_{k-1}}.
+    \frac{\partial \mathbf{h}_n}{\partial \mathbf{h}_1}
+    = \frac{\partial \mathbf{h}_n}{\partial \mathbf{h}_{n-1}}
+      \frac{\partial \mathbf{h}_{n-1}}{\partial \mathbf{h}_{n-2}}
+      \cdots
+      \frac{\partial \mathbf{h}_2}{\partial \mathbf{h}_1}.
     \label{eq:rnn_bptt}
 \end{equation}
 Vì mỗi thừa số đều chứa phép nhân với $\mathbf{W}_{hh}$ và đạo hàm $\tanh'(\cdot) \in (0, 1]$, tích này thường giảm nhanh theo hàm mũ về $0$ (\emph{vanishing gradient}) hoặc tăng vọt không kiểm soát (\emph{exploding gradient}) khi $n$ lớn. Hệ quả là RNN thuần gần như không thể học được các \emph{long-range dependencies}.
@@ -47,7 +51,7 @@ Vì mỗi thừa số đều chứa phép nhân với $\mathbf{W}_{hh}$ và đ�
         && \text{(\emph{hidden state} ở bước $t$)}.
         \label{eq:lstm_hidden}
 \end{align}
-Điểm then chốt nằm ở phương trình~\eqref{eq:lstm_cell}: thay vì nhân ma trận lặp lại qua hàm phi tuyến như RNN ở~\eqref{eq:vanilla_rnn}, \emph{cell state} $\mathbf{c}_t$ được cập nhật theo dạng \emph{cộng tính} (Hình~\ref{fig:rnn_vs_lstm_cell}). Khi \emph{forget gate} mở ($\mathbf{f}_t \approx \mathbf{1}$), Jacobian trực tiếp $\frac{\partial \mathbf{c}_t}{\partial \mathbf{c}_{t-1}} = \operatorname{diag}(\mathbf{f}_t) \approx \mathbf{I}$ (tương ứng $\frac{\partial c_{t,j}}{\partial c_{t-1,j}} = f_{t,j} \approx 1$), tạo đường truyền ổn định giúp gradient đi xa hơn mà không bị co nhỏ nhanh chóng. Ở dạng LSTM chuẩn không có kết nối \emph{peephole}, bốn phép biến đổi tuyến tính của ba gate và vector ứng viên $(\mathbf{i}_t, \mathbf{f}_t, \mathbf{g}_t, \mathbf{o}_t)$ được gộp thành một phép nhân ma trận duy nhất $\mathbf{W}_x\mathbf{x}_t + \mathbf{W}_h\mathbf{h}_{t-1} + \mathbf{b}$ với $\mathbf{W}_x \in \mathbb{R}^{4d \times d_{\text{in}}}$ và $\mathbf{W}_h \in \mathbb{R}^{4d \times d}$, rồi tách làm bốn nhánh để tăng hiệu quả tính toán trên GPU.
+Điểm then chốt nằm ở phương trình~\eqref{eq:lstm_cell}: thay vì nhân ma trận lặp lại qua hàm phi tuyến như RNN ở~\eqref{eq:vanilla_rnn}, \emph{cell state} $\mathbf{c}_t$ được cập nhật theo dạng \emph{cộng tính} (Hình~\ref{fig:rnn_vs_lstm_cell}). Khi \emph{forget gate} mở ($\mathbf{f}_t \approx \mathbf{1}$), xét nhánh đạo hàm trực tiếp khi giữ $\mathbf{h}_{t-1}$ cố định (bỏ qua các nhánh gián tiếp đi qua các gate), Jacobian $\left.\frac{\partial \mathbf{c}_t}{\partial \mathbf{c}_{t-1}}\right|_{\mathbf{h}_{t-1}} = \operatorname{diag}(\mathbf{f}_t) \approx \mathbf{I}$ (tương ứng $\left.\frac{\partial c_{t,j}}{\partial c_{t-1,j}}\right|_{\mathbf{h}_{t-1}} = f_{t,j} \approx 1$), tạo đường truyền ổn định giúp gradient đi xa hơn mà không bị co nhỏ nhanh chóng. Ở dạng LSTM chuẩn không có kết nối \emph{peephole}, bốn phép biến đổi tuyến tính của ba gate và vector ứng viên $(\mathbf{i}_t, \mathbf{f}_t, \mathbf{g}_t, \mathbf{o}_t)$ được gộp thành một phép nhân ma trận duy nhất $\mathbf{W}_x\mathbf{x}_t + \mathbf{W}_h\mathbf{h}_{t-1} + \mathbf{b}$ với $\mathbf{W}_x \in \mathbb{R}^{4d \times d_{\text{in}}}$ và $\mathbf{W}_h \in \mathbb{R}^{4d \times d}$, rồi tách làm bốn nhánh để tăng hiệu quả tính toán trên GPU.
 
 \begin{figure}[H]
     \centering
@@ -158,7 +162,7 @@ Vì mỗi thừa số đều chứa phép nhân với $\mathbf{W}_{hh}$ và đ�
 Một mạng LSTM đơn lẻ thường xử lý một chuỗi cùng độ dài đầu vào--đầu ra, trong khi bài toán dịch máy có hai chuỗi khác độ dài (ví dụ câu tiếng Anh $5$ từ dịch sang tiếng Đức $7$ từ). Sutskever và cộng sự giải quyết bằng cách ghép hai mạng LSTM riêng biệt:
 \begin{itemize}
     \item \textbf{Encoder:} Đọc lần lượt toàn bộ câu nguồn $X = (x_1, \ldots, x_n)$, bỏ qua các trạng thái trung gian $\mathbf{h}_1, \ldots, \mathbf{h}_{n-1}$ và chỉ giữ lại cặp trạng thái cuối cùng $(\mathbf{c}_n, \mathbf{h}_n)$ làm biểu diễn nén của cả câu.
-    \item \textbf{Decoder:} Nhận cặp $(\mathbf{c}_n, \mathbf{h}_n)$ làm trạng thái khởi tạo $(\mathbf{c}_0^{\text{dec}}, \mathbf{h}_0^{\text{dec}})$ và nhận ký hiệu bắt đầu \texttt{<SOS>}. Tại mỗi bước $t$, Decoder cập nhật $(\mathbf{c}_t^{\text{dec}}, \mathbf{h}_t^{\text{dec}})$ rồi chiếu $\mathbf{h}_t^{\text{dec}}$ qua tầng tuyến tính và $\mathrm{softmax}$ để dự đoán xác suất từ tiếp theo $\hat{y}_t$, lặp lại cho đến khi sinh ký hiệu kết thúc \texttt{<EOS>}.
+    \item \textbf{Decoder:} Nhận cặp $(\mathbf{c}_n, \mathbf{h}_n)$ làm trạng thái khởi tạo $(\mathbf{c}_0^{\text{dec}}, \mathbf{h}_0^{\text{dec}})$ và nhận ký hiệu bắt đầu \texttt{<SOS>}. Tại mỗi bước $t$, Decoder cập nhật $(\mathbf{c}_t^{\text{dec}}, \mathbf{h}_t^{\text{dec}})$ rồi chiếu $\mathbf{h}_t^{\text{dec}}$ qua tầng tuyến tính và $\operatorname{softmax}$ để thu phân phối xác suất $\hat{\mathbf{p}}_t = \operatorname{softmax}(\mathbf{W}_s \mathbf{h}_t^{\text{dec}} + \mathbf{b}_s)$ và suy ra token dự đoán $\hat{y}_t$, lặp lại cho đến khi sinh ký hiệu kết thúc \texttt{<EOS>}.
 \end{itemize}
 Toàn bộ mô hình tối ưu xác suất có điều kiện của câu đích $Y = (y_1, \ldots, y_m)$ theo công thức dây chuyền:
 \begin{equation}
@@ -312,7 +316,7 @@ Giả sử đang dịch câu ``\emph{A black dog runs}'' và Decoder ở bước
         \tilde{\mathbf{h}}_t = \tanh\!\big(\mathbf{W}_c [\mathbf{c}_t \,;\, \mathbf{h}_t] + \mathbf{b}_c\big) \in \mathbb{R}^{d},
         \label{eq:luong_context}
     \end{equation}
-    trong đó $\mathbf{W}_c \in \mathbb{R}^{d \times (d_{\text{enc}} + d)}$ và $\mathbf{b}_c \in \mathbb{R}^{d}$. Cuối cùng, $\tilde{\mathbf{h}}_t$ được chiếu tuyến tính sang kích thước từ vựng đích và qua $\operatorname{softmax}$ để thu phân phối $P(y_t \mid y_{<t}, X)$. Nếu bật tùy chọn \emph{input-feeding}, $\tilde{\mathbf{h}}_t$ còn được truyền nối vào đầu vào tầng LSTM thứ nhất của bước $t+1$ để theo dõi \emph{coverage} (trong thực nghiệm, báo cáo tắt \emph{input-feeding} để vector hóa tính toán theo chiều dài chuỗi).
+    trong đó $\mathbf{W}_c \in \mathbb{R}^{d \times (d_{\text{enc}} + d)}$ và $\mathbf{b}_c \in \mathbb{R}^{d}$. Cuối cùng, $\tilde{\mathbf{h}}_t$ được chiếu tuyến tính sang kích thước từ vựng đích và qua $\operatorname{softmax}$ để thu phân phối xác suất $\hat{\mathbf{p}}_t = \operatorname{softmax}(\mathbf{W}_s \tilde{\mathbf{h}}_t + \mathbf{b}_s) \in \mathbb{R}^{|V_{\text{tgt}}|}$ biểu diễn $P(y_t \mid y_{<t}, X)$, từ đó chọn token dự đoán $\hat{y}_t$. Nếu bật tùy chọn \emph{input-feeding}, $\tilde{\mathbf{h}}_t$ còn được truyền nối vào đầu vào tầng LSTM thứ nhất của bước $t+1$ để theo dõi \emph{coverage} (trong thực nghiệm, báo cáo tắt \emph{input-feeding} để vector hóa tính toán theo chiều dài chuỗi).
 \end{enumerate}
 
 \begin{figure}[H]
@@ -397,7 +401,7 @@ Giả sử đang dịch câu ``\emph{A black dog runs}'' và Decoder ở bước
         \draw[arr, draw=green!55!black, rounded corners=3pt] (10.55, 1.15) |- ([xshift=1.0cm,yshift=-0.35cm]htilde.south) -- ([xshift=1.0cm]htilde.south);
 
         % Output prediction
-        \node[tok, font=\small\bfseries] (yhat) at (8.75, 4.9) {$\hat{y}_t = \operatorname{softmax}(\mathbf{W}_s \tilde{\mathbf{h}}_t + \mathbf{b}_s)$};
+        \node[tok, font=\small\bfseries] (yhat) at (8.75, 4.9) {$\hat{\mathbf{p}}_t = \operatorname{softmax}(\mathbf{W}_s \tilde{\mathbf{h}}_t + \mathbf{b}_s) \;\to\; \hat{y}_t$};
         \draw[arr, draw=purple!70!black] (htilde.north) -- (yhat.south);
 
         % Optional input-feeding note (consistent direction: from h_tilde_t to step t+1)
@@ -423,7 +427,7 @@ Bảng~\ref{tab:rnn_bottlenecks_summary} tóm tắt sự tiến hóa từ RNN đ
         \midrule
         Ghi nhớ phụ thuộc xa trong Encoder & Kém (\emph{vanishing grad.}) & Tốt hơn (nhờ $\mathbf{c}_t$) & Tốt hơn (nhờ $\mathbf{c}_t$) \\
         Information Bottleneck & Có & Có & \textbf{Đã phá vỡ} \\
-        Đường dẫn Decoder $\to$ token nguồn & $O(n)$ & $O(n)$ & $\mathbf{O(1)}$ \\
+        Đường dẫn Decoder $\to$ token nguồn & $O(n + m)$ & $O(n + m)$ & $\mathbf{O(1)}$ \\
         Sequential Bottleneck & $O(n) + O(m)$ & $O(n) + O(m)$ & \textbf{Vẫn còn} ($O(n) + O(m)$) \\
         \bottomrule
     \end{tabularx}
@@ -633,7 +637,7 @@ Cả LSTM thuần và LSTM + \emph{Global Attention} đều phải cập nhật 
 Ưu thế song song hóa của Transformer đi kèm hai đánh đổi so với họ LSTM:
 \begin{itemize}[leftmargin=*, itemsep=2pt, topsep=3pt]
     \item \textbf{Bộ nhớ huấn luyện:} LSTM thuần chỉ lưu chuỗi \emph{hidden state} kích thước $O(B n d)$; LSTM + \emph{Global Attention} lưu thêm ma trận \emph{alignment} $O(B n^2)$; còn Transformer phải lưu đồng thời $h$ ma trận \emph{attention weights} kích thước $O(B h n^2)$ ở mỗi lớp phục vụ \emph{backpropagation}, làm mức tiêu thụ VRAM cao hơn rõ rệt.
-    \item \textbf{Autoregressive Inference:} Khi sinh tuần tự từng token $t = 1, \dots, m$ ($O(m)$ bước), nếu lưu trạng thái hồi quy $(\mathbf{h}_{t-1}, \mathbf{c}_{t-1})$ giữa các bước, LSTM thuần tốn $O(m d^2)$ và LSTM + \emph{Global Attention} tốn $O(m d^2 + m n d)$ (tính trên một lớp); ngược lại, nếu chạy lại toàn bộ \emph{prefix} ở mỗi bước (không cache trạng thái từng bước), chi phí LSTM tăng lên $O(m^2 d^2)$ và LSTM + Attention lên $O(m^2 d^2 + m^2 n d)$. Với Transformer, nếu \textbf{không dùng \emph{KV Cache}}, mỗi bước $t$ chạy lại Decoder trên toàn \emph{prefix} độ dài $t$, đẩy tổng chi phí mỗi lớp lên $O\!\left(\sum_{t=1}^{m}\big(t^2 d + t n d + (t+n)d^2\big)\right) = O(m^3 d + m^2 n d + m(m+n)d^2)$; khi bật \emph{KV Cache} (tính một lần phép chiếu $\mathbf{K}, \mathbf{V}$ của Encoder và tái sử dụng $\mathbf{K}, \mathbf{V}$ quá khứ của Decoder), chi phí mỗi lớp rút về $O(m^2 d + m n d + (m+n) d^2)$ đổi lấy bộ nhớ \emph{cache} $O(N B (m+n) d)$ cho $N$ lớp Decoder.
+    \item \textbf{Autoregressive Inference:} Khi sinh tuần tự từng token $t = 1, \dots, m$ ($O(m)$ bước), nếu lưu trạng thái hồi quy $(\mathbf{h}_{t-1}, \mathbf{c}_{t-1})$ giữa các bước, LSTM thuần tốn $O(m d^2)$; với LSTM + \emph{Luong General Attention}, phép chiếu khóa nguồn $\mathbf{W}_a \bar{\mathbf{h}}_s$ tốn $O(n d^2)$ nếu tính trước một lần sau Encoder (cho tổng chi phí $O(n d^2 + m d^2 + m n d)$ trên một lớp), hoặc tốn $O(m n d^2)$ nếu tính lại tại mỗi bước giải mã (cho tổng $O(m d^2 + m n d^2)$). Ngược lại, nếu chạy lại toàn bộ \emph{prefix} ở mỗi bước mà không lưu trạng thái từng bước, chi phí LSTM tăng lên $O(m^2 d^2)$ và LSTM + \emph{Luong General Attention} lên $O(n d^2 + m^2 d^2 + m^2 n d)$ (hoặc $O(m^2 d^2 + m n d^2 + m^2 n d)$ nếu tính lại $\mathbf{W}_a \bar{\mathbf{h}}_s$ ở mỗi bước). Với Transformer, nếu \textbf{không dùng \emph{KV Cache}}, mỗi bước $t$ chạy lại Decoder trên toàn \emph{prefix} độ dài $t$, đẩy tổng chi phí mỗi lớp lên $O\!\left(\sum_{t=1}^{m}\big(t^2 d + t n d + (t+n)d^2\big)\right) = O(m^3 d + m^2 n d + m(m+n)d^2)$; khi bật \emph{KV Cache} (tính một lần phép chiếu $\mathbf{K}, \mathbf{V}$ của Encoder và tái sử dụng $\mathbf{K}, \mathbf{V}$ quá khứ của Decoder), chi phí mỗi lớp rút về $O(m^2 d + m n d + (m+n) d^2)$ đổi lấy bộ nhớ \emph{cache} $O(N B (m+n) d)$ cho $N$ lớp Decoder.
 \end{itemize}
 \subsection{Cơ chế huấn luyện, Decoding và đánh giá}
 \label{subsec:training_decoding}
